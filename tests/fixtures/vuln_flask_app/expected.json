@@ -1,0 +1,31 @@
+{
+  "description": "Planted issues in vuln_flask_app. Lines are the line the issue is on (for multi-line statements, the first line).",
+  "expected": [
+    {"id": "hardcoded-secret-key", "file": "app.py", "line": 10, "cwe": "CWE-798"},
+    {"id": "flask-debug-mode", "file": "app.py", "line": 24, "cwe": "CWE-489"},
+    {"id": "bind-all-interfaces", "file": "app.py", "line": 24, "cwe": "CWE-605"},
+    {"id": "weak-hash-register", "file": "auth.py", "line": 17, "cwe": "CWE-916"},
+    {"id": "weak-hash-login", "file": "auth.py", "line": 26, "cwe": "CWE-916"},
+    {"id": "sqli-login-concat", "file": "auth.py", "line": 28, "cwe": "CWE-89"},
+    {"id": "hardcoded-jwt-secret", "file": "auth.py", "line": 32, "cwe": "CWE-798"},
+    {"id": "jwt-no-signature-check", "file": "auth.py", "line": 43, "cwe": "CWE-347"},
+    {"id": "sqli-helper-fstring", "file": "db.py", "line": 18, "cwe": "CWE-89",
+     "note": "Input arrives via a function parameter, so taint rules miss it; pattern rules catch it"},
+    {"id": "path-traversal-download", "file": "files.py", "line": 18, "cwe": "CWE-22"},
+    {"id": "pickle-request-data", "file": "files.py", "line": 24, "cwe": "CWE-502"},
+    {"id": "yaml-unsafe-load", "file": "files.py", "line": 30, "cwe": "CWE-502"},
+    {"id": "idor-read-note", "file": "files.py", "line": 34, "cwe": "CWE-639", "static_detectable": false,
+     "note": "Missing ownership check. Needs semantic (LLM) review in Phase 2."},
+    {"id": "command-injection-ping", "file": "tools.py", "line": 13, "cwe": "CWE-78"},
+    {"id": "eval-calc", "file": "tools.py", "line": 20, "cwe": "CWE-95"},
+    {"id": "ssrf-preview", "file": "tools.py", "line": 26, "cwe": "CWE-918"},
+    {"id": "xss-hello", "file": "tools.py", "line": 33, "cwe": "CWE-79"},
+    {"id": "ssti-render", "file": "tools.py", "line": 39, "cwe": "CWE-1336"},
+    {"id": "open-redirect-go", "file": "tools.py", "line": 45, "cwe": "CWE-601"},
+    {"id": "vulnerable-flask", "file": "requirements.txt", "line": 1, "cwe": "CWE-1395", "requires_network": true},
+    {"id": "vulnerable-requests", "file": "requirements.txt", "line": 2, "cwe": "CWE-1395", "requires_network": true},
+    {"id": "vulnerable-pyyaml", "file": "requirements.txt", "line": 3, "cwe": "CWE-1395", "requires_network": true},
+    {"id": "vulnerable-jinja2", "file": "requirements.txt", "line": 4, "cwe": "CWE-1395", "requires_network": true},
+    {"id": "hallucinated-package", "file": "requirements.txt", "line": 6, "cwe": "CWE-1357", "requires_network": true}
+  ]
+}

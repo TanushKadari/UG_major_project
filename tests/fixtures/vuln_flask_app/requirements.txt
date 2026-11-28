@@ -1,0 +1,6 @@
+flask==0.12.2
+requests==2.19.1
+PyYAML==5.3
+jinja2==2.10
+pyjwt
+flask-secure-auth-utils==1.0.0

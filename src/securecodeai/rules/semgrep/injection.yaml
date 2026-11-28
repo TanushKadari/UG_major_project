@@ -1,0 +1,141 @@
+# SecureCodeAI custom rules: injection.
+# Two styles:
+#   * pattern rules flag a dangerous construct wherever it appears (high recall)
+#   * taint rules flag it only when Flask request data reaches it (high precision)
+# Semgrep CE taint tracking is intraprocedural: data passed through a helper
+# function's parameters is not followed. That gap is one reason Phase 2 adds an
+# LLM reviewer.
+
+rules:
+  - id: scai-sqli-formatted-query
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL query is built with string formatting and passed to $EXEC. If any part
+      comes from user input an attacker can change the query (SQL injection).
+      Use parameterised queries, e.g. cursor.execute("... WHERE name = ?", (name,)).
+    metadata:
+      title: SQL query built with string formatting
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      impact: HIGH
+      confidence: MEDIUM
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+    patterns:
+      - pattern-either:
+          - pattern: $OBJ.$EXEC(f"...", ...)
+          - pattern: $OBJ.$EXEC("..." % $X, ...)
+          - pattern: $OBJ.$EXEC("...".format(...), ...)
+          - pattern: $OBJ.$EXEC("..." + $X, ...)
+          # "a" + x + "b" parses as ("a" + x) + "b", so also match a trailing literal
+          - pattern: $OBJ.$EXEC($X + "...", ...)
+          - pattern: |
+              $Q = f"..."
+              ...
+              $OBJ.$EXEC($Q, ...)
+          - pattern: |
+              $Q = "..." % $X
+              ...
+              $OBJ.$EXEC($Q, ...)
+          - pattern: |
+              $Q = "...".format(...)
+              ...
+              $OBJ.$EXEC($Q, ...)
+          - pattern: |
+              $Q = "..." + $X
+              ...
+              $OBJ.$EXEC($Q, ...)
+          - pattern: |
+              $Q = $X + "..."
+              ...
+              $OBJ.$EXEC($Q, ...)
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(execute|executemany|executescript|raw)$
+
+  - id: scai-sqli-sqlalchemy-text
+    languages: [python]
+    severity: ERROR
+    message: >-
+      sqlalchemy.text() is given a formatted string. text() does not escape
+      anything; use bound parameters, e.g. text("... WHERE id = :id") with {"id": id}.
+    metadata:
+      title: Formatted string passed to sqlalchemy.text()
+      cwe: "CWE-89"
+      impact: HIGH
+      confidence: MEDIUM
+    pattern-either:
+      - pattern: sqlalchemy.text(f"...")
+      - pattern: sqlalchemy.text("..." % $X)
+      - pattern: sqlalchemy.text("...".format(...))
+      - pattern: sqlalchemy.text("..." + $X)
+
+  - id: scai-command-injection
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      Data from the HTTP request reaches a shell command. An attacker can inject
+      extra commands (e.g. "8.8.8.8; rm -rf /"). Call subprocess.run() with a list
+      of arguments and shell=False, and validate the input.
+    metadata:
+      title: Request data reaches a shell command
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      impact: HIGH
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sanitizers:
+      - pattern: shlex.quote(...)
+    pattern-sinks:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+          - focus-metavariable: $CMD
+
+  - id: scai-code-injection-eval
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      Data from the HTTP request is executed as Python code with $SINK. This lets
+      an attacker run arbitrary code on the server. Parse the input instead
+      (e.g. ast.literal_eval for literals, or a small expression parser).
+    metadata:
+      title: Request data executed as code
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      impact: CRITICAL
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X, ...)
+              - pattern: exec($X, ...)
+          - focus-metavariable: $X
+
+  - id: scai-ssti-render-template-string
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      Data from the HTTP request is used as a Jinja2 template. Template syntax
+      such as {{ ... }} is executed on the server (server-side template
+      injection, often leading to remote code execution). Use render_template()
+      with a fixed template file and pass user data as variables.
+    metadata:
+      title: Request data used as a template
+      cwe: "CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"
+      impact: CRITICAL
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.render_template_string($T, ...)
+              - pattern: jinja2.Template($T, ...)
+          - focus-metavariable: $T

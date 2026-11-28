@@ -1,0 +1,172 @@
+# SecureCodeAI custom rules: web request handling (Flask).
+
+rules:
+  - id: scai-path-traversal
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      A file path is built from request data. Input such as "../../etc/passwd"
+      can escape the intended folder. Use werkzeug.utils.secure_filename() and
+      flask.send_from_directory(), or check the resolved path stays inside the base folder.
+    metadata:
+      title: Request data used in a file path
+      cwe: "CWE-22: Improper Limitation of a Pathname to a Restricted Directory"
+      impact: HIGH
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sanitizers:
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: os.path.basename(...)
+      # Convention: helpers named safe_*/validated_*/allowed_* validate their input.
+      # Taint analysis can't see guards like `if host not in ALLOWED: abort()`.
+      # Known loophole: an empty helper with such a name also passes. Gate 4
+      # (exploit replay) in Phase 3 exists to catch exactly that.
+      - patterns:
+          - pattern: $SANITIZE(...)
+          - metavariable-regex:
+              metavariable: $SANITIZE
+              regex: ^(is_)?(safe|validated?|sanitized?|allowed|allowlisted)_\w+$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: flask.send_file($P, ...)
+              - pattern: os.remove($P)
+              - pattern: os.unlink($P)
+              - pattern: shutil.rmtree($P, ...)
+              - pattern: pathlib.Path($P, ...)
+          - focus-metavariable: $P
+
+  - id: scai-ssrf
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      The server makes an HTTP request to a URL taken from the request. An
+      attacker can make it fetch internal services (e.g. http://169.254.169.254/
+      cloud metadata or http://localhost:6379). Allow-list hosts and schemes before fetching.
+    metadata:
+      title: Request data controls an outbound URL
+      cwe: "CWE-918: Server-Side Request Forgery (SSRF)"
+      impact: HIGH
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sanitizers:
+      # Convention: helpers named safe_*/validated_*/allowed_* validate their input.
+      # Taint analysis can't see guards like `if host not in ALLOWED: abort()`.
+      # Known loophole: an empty helper with such a name also passes. Gate 4
+      # (exploit replay) in Phase 3 exists to catch exactly that.
+      - patterns:
+          - pattern: $SANITIZE(...)
+          - metavariable-regex:
+              metavariable: $SANITIZE
+              regex: ^(is_)?(safe|validated?|sanitized?|allowed|allowlisted)_\w+$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$M($URL, ...)
+              - pattern: httpx.$M($URL, ...)
+              - pattern: urllib.request.urlopen($URL, ...)
+          - focus-metavariable: $URL
+
+  - id: scai-xss-formatted-response
+    languages: [python]
+    mode: taint
+    severity: WARNING
+    message: >-
+      A Flask view returns an HTML string built from request data without
+      escaping. A value like <script>...</script> runs in the victim's browser
+      (cross-site scripting). Use render_template() (auto-escaping) or markupsafe.escape().
+    metadata:
+      title: Unescaped request data in an HTML response
+      cwe: "CWE-79: Improper Neutralization of Input During Web Page Generation"
+      impact: MEDIUM
+      confidence: MEDIUM
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sanitizers:
+      - pattern: markupsafe.escape(...)
+      - pattern: flask.escape(...)
+      - pattern: html.escape(...)
+      - pattern: flask.render_template(...)
+      - pattern: flask.jsonify(...)
+      - pattern: int(...)
+      - pattern: float(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              @$APP.$ROUTE(...)
+              def $VIEW(...):
+                ...
+          - metavariable-regex:
+              metavariable: $ROUTE
+              regex: ^(route|get|post|put|patch|delete)$
+          - pattern-either:
+              - pattern: return f"..."
+              - pattern: return "..." + $X
+              - pattern: return $X + "..."
+              - pattern: return "..." % $X
+              - pattern: return "...".format(...)
+              - pattern: flask.make_response(f"...", ...)
+
+  - id: scai-open-redirect
+    languages: [python]
+    mode: taint
+    severity: WARNING
+    message: >-
+      The redirect target comes from the request. Attackers can send users to a
+      phishing site via a link on your domain. Only redirect to relative paths or allow-listed hosts.
+    metadata:
+      title: Request data controls a redirect
+      cwe: "CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"
+      impact: MEDIUM
+      confidence: MEDIUM
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sanitizers:
+      # Convention: helpers named safe_*/validated_*/allowed_* validate their input.
+      # Taint analysis can't see guards like `if host not in ALLOWED: abort()`.
+      # Known loophole: an empty helper with such a name also passes. Gate 4
+      # (exploit replay) in Phase 3 exists to catch exactly that.
+      - patterns:
+          - pattern: $SANITIZE(...)
+          - metavariable-regex:
+              metavariable: $SANITIZE
+              regex: ^(is_)?(safe|validated?|sanitized?|allowed|allowlisted)_\w+$
+    pattern-sinks:
+      - patterns:
+          - pattern: flask.redirect($URL, ...)
+          - focus-metavariable: $URL
+
+  - id: scai-insecure-deserialization-request
+    languages: [python]
+    mode: taint
+    severity: ERROR
+    message: >-
+      Request data is deserialised with $FN. Unpickling or yaml.load-ing
+      attacker-controlled bytes can execute arbitrary code. Use JSON, or
+      yaml.safe_load().
+    metadata:
+      title: Request data deserialised unsafely
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      impact: CRITICAL
+      confidence: HIGH
+    pattern-sources:
+      - pattern: flask.request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.loads($D, ...)
+              - pattern: pickle.load($D, ...)
+              - pattern: dill.loads($D, ...)
+              - pattern: marshal.loads($D, ...)
+              - pattern: yaml.load($D)
+              - pattern: yaml.load($D, Loader=yaml.Loader)
+              - pattern: yaml.load($D, Loader=yaml.UnsafeLoader)
+              - pattern: yaml.load($D, Loader=yaml.FullLoader)
+              - pattern: yaml.unsafe_load($D, ...)
+          - focus-metavariable: $D

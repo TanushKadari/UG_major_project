@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "securecodeai"
+version = "0.1.0"
+description = "Detect, explain, fix and independently verify security vulnerabilities in AI-generated code."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "SecureCodeAI team" }]
+dependencies = [
+    "pydantic>=2.6",
+    "typer>=0.12",
+    "rich>=13.7",
+    "requests>=2.31",
+    "packaging>=23.2",
+    # External scanners we orchestrate
+    "bandit>=1.7.7",
+    "semgrep>=1.60",
+    "pip-audit>=2.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.4"]
+
+[project.scripts]
+securecodeai = "securecodeai.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/securecodeai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "network: test needs internet access to PyPI (skipped with SCAI_OFFLINE=1)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# Fixtures and rule tests are deliberately insecure example code.
+extend-exclude = ["tests/fixtures", "tests/rules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PLW"]
+ignore = ["B008"]  # typer.Option(...) in defaults is Typer's documented style
