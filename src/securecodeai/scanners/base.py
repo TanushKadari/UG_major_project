@@ -28,6 +28,10 @@ class Scanner(ABC):
     def is_available(self) -> bool:
         return True
 
+    def unavailable_reason(self) -> str:
+        """Shown in the Tools table when `is_available()` is False."""
+        return "not installed"
+
     def version(self) -> str | None:
         return None
 
@@ -46,7 +50,7 @@ class Scanner(ABC):
             return ToolRun(name=self.name, status=ToolStatus.SKIPPED, message="offline mode"), []
         if not self.is_available():
             return (
-                ToolRun(name=self.name, status=ToolStatus.SKIPPED, message="not installed"),
+                ToolRun(name=self.name, status=ToolStatus.SKIPPED, message=self.unavailable_reason()),
                 [],
             )
 

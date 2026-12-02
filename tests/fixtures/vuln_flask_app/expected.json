@@ -1,5 +1,5 @@
 {
-  "description": "Planted issues in vuln_flask_app. Lines are the line the issue is on (for multi-line statements, the first line).",
+  "description": "Planted issues in vuln_flask_app. Lines are the line the issue is on (for multi-line statements, the first line). The code itself carries no hints about the bugs, so an LLM reviewer gets no free answers.",
   "expected": [
     {"id": "hardcoded-secret-key", "file": "app.py", "line": 10, "cwe": "CWE-798"},
     {"id": "flask-debug-mode", "file": "app.py", "line": 24, "cwe": "CWE-489"},
@@ -9,12 +9,12 @@
     {"id": "sqli-login-concat", "file": "auth.py", "line": 28, "cwe": "CWE-89"},
     {"id": "hardcoded-jwt-secret", "file": "auth.py", "line": 32, "cwe": "CWE-798"},
     {"id": "jwt-no-signature-check", "file": "auth.py", "line": 43, "cwe": "CWE-347"},
-    {"id": "sqli-helper-fstring", "file": "db.py", "line": 18, "cwe": "CWE-89",
+    {"id": "sqli-helper-fstring", "file": "db.py", "line": 16, "cwe": "CWE-89",
      "note": "Input arrives via a function parameter, so taint rules miss it; pattern rules catch it"},
     {"id": "path-traversal-download", "file": "files.py", "line": 18, "cwe": "CWE-22"},
     {"id": "pickle-request-data", "file": "files.py", "line": 24, "cwe": "CWE-502"},
     {"id": "yaml-unsafe-load", "file": "files.py", "line": 30, "cwe": "CWE-502"},
-    {"id": "idor-read-note", "file": "files.py", "line": 34, "cwe": "CWE-639", "static_detectable": false,
+    {"id": "idor-read-note", "file": "files.py", "line": 34, "end_line": 37, "cwe": "CWE-639", "static_detectable": false,
      "note": "Missing ownership check. Needs semantic (LLM) review in Phase 2."},
     {"id": "command-injection-ping", "file": "tools.py", "line": 13, "cwe": "CWE-78"},
     {"id": "eval-calc", "file": "tools.py", "line": 20, "cwe": "CWE-95"},

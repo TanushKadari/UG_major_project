@@ -26,6 +26,9 @@ class ExpectedIssue(BaseModel):
     id: str
     file: str
     line: int | None = None
+    end_line: int | None = Field(
+        default=None, description="For issues that span a function (e.g. a missing check), the last line"
+    )
     cwe: str
     static_detectable: bool = Field(
         default=True, description="False if no static rule can see it (needs semantic review)"
@@ -76,7 +79,9 @@ def _matches(expected: ExpectedIssue, group: FindingGroup, window: int) -> bool:
         return True
     start = group.location.start_line
     end = group.location.end_line or start
-    return start - window <= expected.line <= end + window
+    expected_end = expected.end_line or expected.line
+    # Overlap between the reported range and the expected range (both widened by the window).
+    return start - window <= expected_end and expected.line <= end + window
 
 
 def evaluate(
@@ -118,7 +123,8 @@ def evaluate(
     if not online_ran:
         unexpected = [g for g in unexpected if g.kind.value != "dependency"]
 
-    tool_names = [t.name for t in result.tools if t.status.value == "ok"]
+    # Triage judges findings rather than producing them, so it has no recall of its own.
+    tool_names = [t.name for t in result.tools if t.status.value == "ok" and t.name != "llm-triage"]
     per_tool = {
         name: (sum(1 for m in matches if name in m.tools) / len(considered) if considered else 0.0)
         for name in tool_names

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -110,6 +111,7 @@ class Finding(BaseModel):
     snippet: str | None = None
     dependency: DependencyInfo | None = None
     references: list[str] = Field(default_factory=list)
+    fix: str | None = Field(default=None, description="Suggested fix, when the detector provides one")
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -149,11 +151,30 @@ class ToolRun(BaseModel):
     message: str | None = None
 
 
+class EvidenceLevel(str, Enum):
+    """How much independent evidence supports an issue (see correlation.py).
+
+    Deliberately a label, not a probability: a calibrated probability needs
+    labelled data, which the Phase 4 benchmark provides (exploit results).
+    """
+
+    CONFIRMED = "confirmed"  # a factual lookup (CVE database, PyPI) or, from Phase 3, a working exploit
+    STRONG = "strong"  # two or more independent sources agree
+    MODERATE = "moderate"  # one rule-based tool, not contradicted
+    WEAK = "weak"  # only the LLM says so; needs verification
+    DISPUTED = "disputed"  # a tool flagged it but the LLM triage judged it a false positive
+
+    @property
+    def rank(self) -> int:
+        order = ["disputed", "weak", "moderate", "strong", "confirmed"]
+        return order.index(self.value)
+
+
 class FindingGroup(BaseModel):
     """Findings from different tools that point at the same underlying issue.
 
-    Phase 1 groups with a simple rule (same file, nearby line, related CWE).
-    Phase 2 replaces this with proper correlation and calibrated confidence.
+    `grouping.py` decides which findings belong together; `correlation.py`
+    then attaches the evidence level and the signals behind it.
     """
 
     group_id: str
@@ -165,6 +186,30 @@ class FindingGroup(BaseModel):
     location: Location
     tools: list[str]
     fingerprints: list[str]
+    evidence: EvidenceLevel | None = None
+    signals: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Raw evidence features (tool agreement, LLM verdicts). Phase 5 learns from these.",
+    )
+    llm_verdict: str | None = Field(default=None, description="true_positive / false_positive / uncertain")
+    llm_verdict_confidence: float | None = None
+    llm_reason: str | None = None
+
+
+class LLMUsage(BaseModel):
+    """What the LLM layer did during one scan: for cost tracking and reproducibility."""
+
+    provider: str
+    model: str
+    model_version: str | None = Field(default=None, description="Exact version the API reported")
+    requests: int = 0
+    cache_hits: int = 0
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+    failures: int = 0
+    dropped_findings: int = Field(
+        default=0, description="LLM findings discarded because they pointed at files/lines that don't exist"
+    )
 
 
 class ScanResult(BaseModel):
@@ -174,6 +219,7 @@ class ScanResult(BaseModel):
     tools: list[ToolRun]
     findings: list[Finding]
     groups: list[FindingGroup] = Field(default_factory=list)
+    llm: LLMUsage | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

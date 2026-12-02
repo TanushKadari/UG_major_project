@@ -74,6 +74,10 @@ class _GroupBuilder:
         )
 
 
+LLM_TOOL = "llm-review"
+LLM_EXTRA_WINDOW = 2  # LLMs often point a line or two off the exact statement
+
+
 def _lines_close(members: list[Finding], finding: Finding, window: int) -> bool:
     start = finding.location.start_line
     end = finding.location.end_line or start
@@ -85,7 +89,8 @@ def _lines_close(members: list[Finding], finding: Finding, window: int) -> bool:
             continue
         m_end = m.location.end_line or m_start
         overlaps = start <= m_end and m_start <= end
-        if overlaps or abs(start - m_start) <= window:
+        allowed = window + (LLM_EXTRA_WINDOW if LLM_TOOL in (m.tool, finding.tool) else 0)
+        if overlaps or abs(start - m_start) <= allowed:
             return True
     return False
 

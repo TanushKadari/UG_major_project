@@ -33,7 +33,5 @@ def load_settings():
 
 @files_bp.route("/notes/<int:note_id>")
 def read_note(note_id):
-    # IDOR: any user can read any note; there is no ownership check.
-    # No static rule here can see this; it needs semantic (LLM) review.
     note = get_note(note_id)
     return jsonify(dict(note))
