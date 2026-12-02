@@ -90,11 +90,18 @@ def scan(
     groups = group_findings(findings)
 
     verdicts = {}
+    reviewer_quota_hit = any(
+        r.name == "llm-review" and r.status == ToolStatus.FAILED and "(429)" in (r.message or "") for r in runs
+    )
     if llm is not None and llm.triage:
         if llm.client is None:
             runs.append(ToolRun(name=TRIAGE_TOOL, status=ToolStatus.SKIPPED, message=llm.unavailable))
         elif offline and llm.client.provider != "ollama":
             runs.append(ToolRun(name=TRIAGE_TOOL, status=ToolStatus.SKIPPED, message="offline mode"))
+        elif reviewer_quota_hit:
+            runs.append(
+                ToolRun(name=TRIAGE_TOOL, status=ToolStatus.SKIPPED, message="skipped: AI quota reached during review")
+            )
         else:
             outcome = triage_groups(llm.client, target, groups, findings, max_chars=llm.max_chars)
             runs.append(outcome.run)

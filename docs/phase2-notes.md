@@ -100,3 +100,37 @@ All 58 Phase 2 tests run offline. `llm/fake.py` replaces only the HTTP call and 
 real parsing, validation, caching and usage code. The Gemini client is tested against recorded
 response shapes: success, thought parts, 429 retry, schema rejection, bad key, unknown model,
 blocked answer and paged model lists. `securecodeai llm check` is the live smoke test on a real key.
+
+## 10. First live run (2 December 2026)
+
+First scans against the real Gemini API, on the fixtures, with `gemini-3.5-flash-lite` (free
+tier). These are observations from our own fixture, so they are a sanity check, not results.
+
+| Observation | Detail |
+|---|---|
+| Cost and speed | About 2 requests and ~9,700 tokens per scan of the vulnerable app; about 9 s in total |
+| AI reviewer alone | 10 of 19 planted code bugs, all of the "request data reaches a dangerous function" kind that Semgrep also finds |
+| Missed by the AI | The IDOR (missing ownership check), hard-coded secrets, weak password hashing, debug mode |
+| Hallucinated locations | 0 dropped findings |
+| Triage on the vulnerable app | Confirmed all 18 real scanner issues; correctly judged `import pickle` a false alarm |
+| Triage on the safe app | Both Bandit warnings (`subprocess`) judged false alarms, so no undisputed issues remain |
+| AI reviewer on the safe app | 0 findings: it did not invent bugs |
+| Self-reported confidence | 1.0 on 21 of 21 triage verdicts: uninformative, as expected (§4) |
+| Newer models | `gemini-3.8-flash` and `gemini-4-hydrogen` returned 503 (overloaded); `gemini-3.8-flash` triage returned 429 (no free quota); `gemini-2.5-flash` returned 404 despite being listed |
+
+Changes made because of this run (v0.2.1):
+
+* The AI labelled the unsafe `yaml.load` as CWE-20 ("Improper Input Validation") instead of
+  CWE-502, which created a duplicate issue. Broad category CWEs (20, 74, 664, 693, 707, 710) now
+  merge with any issue on the same line, and the group keeps the more specific label.
+* Per-tool recall now counts only the issues each tool is meant to find. The AI was being
+  marked down for dependency issues it is told to leave to pip-audit.
+* The evaluation reports recall and precision after AI triage, which measures whether triage
+  removes noise (precision up) without hiding real bugs (recall unchanged).
+* A used-up quota (429 with no short retry hint) fails immediately instead of retrying for two
+  minutes; total retry waiting per request is capped at 90 s; triage is skipped if the review
+  already hit the quota. Error messages now include Google's exact reason (e.g. for a 404).
+* `securecodeai llm check --all` lists every model; failed checks suggest less busy "lite" models.
+
+Open question for Phase 4/5: does a larger model find the IDOR? Re-run when larger models are
+available on the free tier, or with credits, and compare models on the same benchmark.

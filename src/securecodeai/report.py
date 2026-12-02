@@ -63,8 +63,13 @@ def render_evaluation(evaluation, console: Console) -> None:
     table.add_row("Detected", str(len(evaluation.matches)))
     table.add_row("Recall", f"{evaluation.recall:.0%}")
     table.add_row("Precision", f"{evaluation.precision:.0%}")
+    if evaluation.has_disputed:
+        table.add_row("  recall after AI triage", f"{evaluation.recall_after_triage:.0%}")
+        table.add_row("  precision after AI triage", f"{evaluation.precision_after_triage:.0%}")
     for tool, recall in evaluation.per_tool_recall.items():
-        table.add_row(f"  recall if only {tool}", f"{recall:.0%}")
+        scope = evaluation.per_tool_scope.get(tool)
+        label = f"  recall if only {tool}" + (f" (of {scope})" if scope is not None else "")
+        table.add_row(label, f"{recall:.0%}")
     if evaluation.out_of_scope:
         table.add_row("Out of scope (offline / semantic)", str(len(evaluation.out_of_scope)))
     console.print(table)

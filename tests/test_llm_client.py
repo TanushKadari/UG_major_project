@@ -268,3 +268,40 @@ def test_settings_read_dotenv_file(monkeypatch, tmp_path):
 def test_unknown_provider():
     client, reason = build_client(LLMSettings(provider="other"))
     assert client is None and "unknown" in reason
+
+
+# --- Phase 2.1: smarter retries and clearer errors ---------------------------
+
+
+def test_used_up_quota_fails_fast():
+    quota = FakeResponse(429, {"error": {"message": "You exceeded your current quota, please check your plan."}})
+    session = FakeSession([quota, gemini_reply('{"status": "ok"}')])
+    client = GeminiClient(api_key="k", model="m", session=session)
+    with pytest.raises(LLMError, match="little or no free quota"):
+        client.complete_json("s", "u", PingResponse)
+    assert len(session.posts) == 1  # no pointless retries
+
+
+def test_long_retry_hint_gives_up():
+    later = FakeResponse(429, {"error": {"message": "Quota exceeded", "details": [{"retryDelay": "3600s"}]}})
+    session = FakeSession([later, gemini_reply('{"status": "ok"}')])
+    with pytest.raises(LLMError):
+        GeminiClient(api_key="k", model="m", session=session).complete_json("s", "u", PingResponse)
+    assert len(session.posts) == 1
+
+
+def test_retry_wait_is_capped(monkeypatch):
+    waits = []
+    monkeypatch.setattr(client_module.time, "sleep", waits.append)
+    busy = [FakeResponse(503, {"error": {"message": "high demand"}}) for _ in range(5)]
+    client = GeminiClient(api_key="k", model="m", session=FakeSession(busy), max_retries=4, max_wait=10)
+    with pytest.raises(LLMError, match="overloaded"):
+        client.complete_json("s", "u", PingResponse)
+    assert sum(waits) <= 10
+
+
+def test_unavailable_model_shows_googles_reason():
+    gone = FakeResponse(404, {"error": {"message": "This model is no longer available to new users."}})
+    client = GeminiClient(api_key="k", model="old-model", session=FakeSession([gone]))
+    with pytest.raises(LLMError, match="no longer available to new users"):
+        client.complete_json("s", "u", PingResponse)

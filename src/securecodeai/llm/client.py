@@ -33,6 +33,7 @@ T = TypeVar("T", bound=BaseModel)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+MAX_SINGLE_WAIT = 60.0  # if the server asks us to wait longer than this, give up instead
 
 
 class LLMError(RuntimeError):
@@ -157,6 +158,7 @@ class GeminiClient(LLMClient):
         base_url: str = GEMINI_BASE_URL,
         timeout: float = 180,
         max_retries: int = 4,
+        max_wait: float = 90.0,
         session: requests.Session | None = None,
         cache: LLMCache | None = None,
         temperature: float | None = None,
@@ -166,6 +168,7 @@ class GeminiClient(LLMClient):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
+        self.max_wait = max_wait  # total seconds of waiting between retries for one request
         self.session = session or requests.Session()
 
     def _headers(self) -> dict[str, str]:
@@ -204,6 +207,7 @@ class GeminiClient(LLMClient):
         return self._parse(response.json())
 
     def _post(self, url: str, body: dict) -> requests.Response:
+        waited = 0.0
         for attempt in range(self.max_retries + 1):
             try:
                 response = self.session.post(url, json=body, headers=self._headers(), timeout=self.timeout)
@@ -212,10 +216,16 @@ class GeminiClient(LLMClient):
                     raise LLMError(f"could not reach Gemini: {type(exc).__name__}") from None
                 time.sleep(min(2 ** (attempt + 1), 30))
                 continue
-            if response.status_code in RETRYABLE_STATUS and attempt < self.max_retries:
-                time.sleep(_retry_delay(response, attempt))
-                continue
-            return response
+            if response.status_code not in RETRYABLE_STATUS or attempt == self.max_retries:
+                return response
+            delay, hinted = _retry_delay(response, attempt)
+            # A used-up daily/plan quota won't come back in a few seconds: fail fast.
+            if response.status_code == 429 and _is_quota_exhausted(response) and not hinted:
+                return response
+            if delay > MAX_SINGLE_WAIT or waited + delay > self.max_wait:
+                return response
+            time.sleep(delay)
+            waited += delay
         raise LLMError("Gemini request failed after retries")  # pragma: no cover
 
     def _explain_error(self, response: requests.Response) -> str:
@@ -230,13 +240,19 @@ class GeminiClient(LLMClient):
             )
         if status == 404:
             return (
-                f"Gemini model '{self.model}' was not found. Run `securecodeai llm check` to list "
-                "available models, then set SCAI_LLM_MODEL in your .env file."
+                f"Gemini model '{self.model}' is not available (404): {message}. Run "
+                "`securecodeai llm check --all` to list models, then set SCAI_LLM_MODEL in your .env file."
             )
         if status == 429:
             return (
                 f"Gemini rate limit or free-tier quota reached (429): {message}. "
-                "Wait a minute and retry, or choose another model with SCAI_LLM_MODEL."
+                "Wait and retry, or choose another model with SCAI_LLM_MODEL "
+                "(the newest models often have little or no free quota)."
+            )
+        if status == 503:
+            return (
+                f"Gemini is overloaded right now (503): {message}. Try again later, or use a less "
+                "busy model (names containing 'lite' usually are)."
             )
         return f"Gemini error {status}: {message}"
 
@@ -346,16 +362,21 @@ def _is_key_error(response: requests.Response) -> bool:
     return "api key" in text or "api_key" in text
 
 
-def _retry_delay(response: requests.Response, attempt: int) -> float:
-    """Seconds to wait before retrying: honour the server's hint, else back off exponentially."""
+def _is_quota_exhausted(response: requests.Response) -> bool:
+    text = _error_message(response).lower()
+    return "exceeded your current quota" in text or ("quota" in text and "exceeded" in text)
+
+
+def _retry_delay(response: requests.Response, attempt: int) -> tuple[float, bool]:
+    """(seconds to wait, whether the server suggested it). Otherwise back off exponentially."""
     header = response.headers.get("Retry-After")
     if header and header.isdigit():
-        return min(float(header), 60.0)
+        return float(header), True
     try:
         for detail in response.json().get("error", {}).get("details", []):
             delay = str(detail.get("retryDelay", ""))
             if delay.endswith("s"):
-                return min(float(delay[:-1]), 60.0)
+                return float(delay[:-1]), True
     except (ValueError, AttributeError):
         pass
-    return min(2.0 ** (attempt + 1), 30.0)
+    return min(2.0 ** (attempt + 1), 30.0), False

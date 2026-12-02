@@ -121,3 +121,52 @@ def test_scan_with_llm_flag_and_no_key(monkeypatch, vuln_app):
     result = runner.invoke(cli.app, ["scan", str(vuln_app), "--tools", "bandit", "--llm"])
     assert result.exit_code == 0
     assert "no Gemini API key" in result.output
+
+
+# --- Phase 2.1 --------------------------------------------------------------
+
+
+def _triage_dispute_import(system, user):
+    verdicts = []
+    for issue_id, file, line in re.findall(r"\[(F\d+)\] (\S+) line (\d+)", user):
+        fake_alarm = file == "files.py" and line == "3"
+        verdict = "false_positive" if fake_alarm else "true_positive"
+        verdicts.append({"id": issue_id, "verdict": verdict, "confidence": 0.95, "reason": "r"})
+    return {"verdicts": verdicts}
+
+
+def test_evaluation_scores_tools_on_their_own_job(vuln_app):
+    client = FakeLLMClient({"DetectResponse": {"findings": [IDOR]}, "TriageResponse": _triage_dispute_import})
+    result = scan(vuln_app, CODE_TOOLS, llm=LLMOptions(client=client))
+    evaluation = evaluate(result, GroundTruth.load(vuln_app / "expected.json"))
+    assert evaluation.per_tool_scope["llm-review"] == 19  # code issues only; no network tools ran
+    assert evaluation.per_tool_recall["llm-review"] == pytest.approx(1 / 19)
+    # Disputing the `import pickle` warning removes noise without losing a real bug.
+    assert evaluation.has_disputed
+    assert evaluation.recall_after_triage == evaluation.recall
+    assert evaluation.precision_after_triage > evaluation.precision
+
+
+def test_triage_skipped_after_review_hits_quota(vuln_app):
+    from securecodeai.llm.client import LLMError
+
+    client = FakeLLMClient(
+        {
+            "DetectResponse": LLMError("Gemini rate limit or free-tier quota reached (429): exceeded"),
+            "TriageResponse": _triage_all_real,
+        }
+    )
+    result = scan(vuln_app, ["bandit"], llm=LLMOptions(client=client))
+    status = {t.name: (t.status, t.message) for t in result.tools}
+    assert status["llm-review"][0] == ToolStatus.FAILED
+    assert status["llm-triage"] == (ToolStatus.SKIPPED, "skipped: AI quota reached during review")
+    assert [call[0] for call in client.calls] == ["DetectResponse"]
+
+
+def test_llm_check_lists_all_models(monkeypatch):
+    fake = FakeLLMClient({"PingResponse": {"status": "ok"}})
+    monkeypatch.setattr(fake, "list_models", lambda: ["model-a", "model-b", "model-c-lite"])
+    monkeypatch.setattr(cli, "build_client", lambda settings: (fake, None))
+    result = runner.invoke(cli.app, ["llm", "check", "--all"])
+    assert result.exit_code == 0
+    assert all(name in result.output for name in ["model-a", "model-b", "model-c-lite"])

@@ -66,3 +66,20 @@ def test_dependency_findings_group_by_package():
     ]
     groups = group_findings(findings)
     assert len(groups) == 2
+
+
+def test_generic_cwe_merges_with_same_line_issue():
+    """An AI label like CWE-20 for an unsafe yaml.load is the same issue as Semgrep's CWE-502."""
+    findings = [
+        _code("semgrep", "scai-yaml", "CWE-502", 30, Severity.CRITICAL),
+        _code("llm-review", "llm-cwe-20", "CWE-20", 30, Severity.CRITICAL),
+    ]
+    groups = group_findings(findings)
+    assert len(groups) == 1
+    assert groups[0].cwe == "CWE-502"  # the specific label represents the group
+    assert groups[0].tools == ["llm-review", "semgrep"]
+
+
+def test_generic_cwe_does_not_swallow_distant_issues():
+    findings = [_code("semgrep", "scai-yaml", "CWE-502", 30), _code("bandit", "B999", "CWE-20", 33)]
+    assert len(group_findings(findings)) == 2
