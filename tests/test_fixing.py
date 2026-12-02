@@ -7,7 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from securecodeai.fixing.edits import EditError, apply_edits, map_line, replace_once, safe_relative, unified_diff
+from securecodeai.fixing.edits import (
+    EditError,
+    add_lines,
+    apply_edits,
+    map_line,
+    replace_once,
+    safe_relative,
+    unified_diff,
+)
 from securecodeai.fixing.gates import exploit_gate, honest_gate, regression_gate
 from securecodeai.fixing.generator import (
     DependencyFixer,
@@ -46,6 +54,32 @@ def test_replace_refuses_ambiguous_and_missing():
         replace_once("x = 1\nx = 1\n", "x = 1", "x = 2")
     with pytest.raises(EditError, match="not found"):
         replace_once("x = 1\n", "y = 1", "y = 2")
+
+
+def test_missing_search_text_shows_the_closest_real_text():
+    text = 'app = Flask(__name__)\napp.secret_key = "super-secret-key-123"\n'
+    with pytest.raises(EditError) as error:
+        replace_once(text, "app.secret_key = 'super-secret-key-123'", "x")
+    assert error.value.hints == ["The closest text in the file is:", '    app.secret_key = "super-secret-key-123"']
+
+
+HEADER = "# comment\nfrom flask import Flask\n\nfrom auth import auth_bp\n\napp = Flask(__name__)\n"
+
+
+def test_search_equal_to_replace_adds_missing_imports_to_the_import_block():
+    # Gemini's way of saying "add import os" in the first live run.
+    result = add_lines(HEADER, "import os")
+    assert result == HEADER.replace("from auth import auth_bp\n", "from auth import auth_bp\nimport os\n")
+    assert add_lines(result, "import os") == result  # already there: nothing to do
+    assert add_lines('"""Doc."""\nx = 1\n', "import os") == '"""Doc."""\nimport os\nx = 1\n'
+    multi = "from x import (\n    a,\n    b,\n)\n\ny = a\n"
+    assert add_lines(multi, "import os").startswith("from x import (\n    a,\n    b,\n)\nimport os\n")
+
+
+def test_search_equal_to_replace_for_other_code_is_refused_with_advice():
+    with pytest.raises(EditError, match="identical") as error:
+        add_lines(HEADER, "DEBUG = False")
+    assert "existing line in 'search'" in error.value.hints[0]
 
 
 def test_paths_outside_project_are_refused(tmp_path):
@@ -227,6 +261,25 @@ def test_decide_status_from_gates():
     assert decide(base + [g(GateName.RESCAN, p), g(GateName.EXPLOIT, s)]) == RepairStatus.VERIFIED_STATIC
     assert decide(base + [g(GateName.RESCAN, s), g(GateName.EXPLOIT, s)]) == RepairStatus.UNVERIFIED
     assert decide(base + [g(GateName.RESCAN, p), g(GateName.EXPLOIT, f)]) == RepairStatus.REJECTED
+
+
+def test_decide_when_only_the_scanner_disagrees():
+    def gate(name, status, reason=None):
+        return GateResult(gate=name, status=status, summary="", reason=reason)
+
+    p, f, s = GateStatus.PASSED, GateStatus.FAILED, GateStatus.SKIPPED
+    ok = [gate(GateName.APPLY, p), gate(GateName.HONEST, p), gate(GateName.REGRESSION, p)]
+    still = gate(GateName.RESCAN, f, "still-reported")
+    new = gate(GateName.RESCAN, f, "new-issues")
+    blocked, works, no_attack = gate(GateName.EXPLOIT, p), gate(GateName.EXPLOIT, f), gate(GateName.EXPLOIT, s)
+
+    assert decide(ok + [still, blocked]) == RepairStatus.VERIFIED_SCANNER_DISAGREES
+    assert decide(ok + [still, blocked], strict=True) == RepairStatus.REJECTED
+    assert decide(ok + [new, blocked]) == RepairStatus.REJECTED  # a new kind of issue always blocks
+    assert decide(ok + [still, no_attack]) == RepairStatus.REJECTED  # no dynamic proof
+    assert decide(ok + [still, works]) == RepairStatus.REJECTED
+    broken = [gate(GateName.APPLY, p), gate(GateName.HONEST, p), gate(GateName.REGRESSION, f)]
+    assert decide(broken + [still, blocked]) == RepairStatus.REJECTED
 
 
 def test_exploit_name_convention():

@@ -9,11 +9,20 @@ Matching is tried three ways, from strict to forgiving:
   2. ignoring trailing spaces on each line
   3. ignoring indentation (the replacement is re-indented to fit the file)
 The search text must match exactly one place, or the edit is refused.
+
+Two common model habits are handled on purpose (both seen in live runs):
+  * "search" == "replace" for a line that isn't in the file means "add this
+    line". For import lines we add them to the file's import block; anything
+    else is refused with an explanation of how to add lines.
+  * When the search text isn't found, the error shows the closest real text in
+    the file, so the next attempt can copy it correctly instead of guessing again.
 """
 
 from __future__ import annotations
 
+import ast
 import difflib
+import re
 import shutil
 from pathlib import Path, PurePosixPath
 
@@ -22,7 +31,17 @@ from securecodeai.utils import DEFAULT_EXCLUDES
 
 
 class EditError(ValueError):
-    """An edit could not be applied (the message is shown to the fixer on retry)."""
+    """An edit could not be applied (the message, and any hint lines, are shown to the fixer on retry)."""
+
+    def __init__(self, message: str, hints: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.hints = hints or []
+
+
+IMPORT_LINE = re.compile(
+    r"^(import\s+[\w.]+(\s+as\s+\w+)?(\s*,\s*[\w.]+(\s+as\s+\w+)?)*|from\s+[.\w]+\s+import\s+[^()]+)$"
+)
+HOW_TO_ADD = "To add new lines, put an existing line in 'search' and that same line plus the new lines in 'replace'."
 
 
 def copy_project(source: Path, dest: Path) -> Path:
@@ -61,9 +80,14 @@ def apply_edits(root: Path, edits: list[Edit]) -> list[str]:
                 raise EditError(f"edit {number}: file {rel} does not exist")
             text = path.read_text(encoding="utf-8")
             try:
-                new_text = replace_once(text, edit.search, edit.replace)
+                if _same_lines(edit.search, edit.replace):
+                    new_text = add_lines(text, edit.search)
+                else:
+                    new_text = replace_once(text, edit.search, edit.replace)
             except EditError as exc:
-                raise EditError(f"edit {number} in {rel}: {exc}") from None
+                raise EditError(f"edit {number} in {rel}: {exc}", exc.hints) from None
+            if new_text == text:
+                continue  # the edit asked for something that is already there
             path.write_text(new_text, encoding="utf-8")
         if rel not in changed:
             changed.append(rel)
@@ -118,7 +142,80 @@ def replace_once(text: str, search: str, replace: str) -> str:
             if end == len(lines) and not lines[-1].endswith("\n") and replacement:
                 replacement[-1] = replacement[-1].rstrip("\r\n")
             return "".join(lines[:start] + replacement + lines[end:])
-    raise EditError("the 'search' text was not found; copy it exactly from the file")
+    closest = closest_block(lines, search_lines)
+    if closest:
+        hints = ["The closest text in the file is:"] + [f"    {line.rstrip()}" for line in closest]
+        raise EditError("the 'search' text was not found; copy it exactly from the file", hints)
+    raise EditError("the 'search' text was not found, and nothing in this file looks like it", [HOW_TO_ADD])
+
+
+def _same_lines(a: str, b: str) -> bool:
+    return [line.rstrip() for line in a.strip("\n").splitlines()] == [
+        line.rstrip() for line in b.strip("\n").splitlines()
+    ]
+
+
+def add_lines(text: str, block: str) -> str:
+    """Handle an edit whose search and replace are identical.
+
+    If the text is already in the file, nothing changes. If it is a set of import
+    lines, they are added at the end of the file's leading import block (which is
+    what the model meant). Anything else can't be placed safely, so it is refused.
+    """
+    wanted = [line.strip() for line in block.strip("\n").splitlines() if line.strip()]
+    existing = {line.strip() for line in text.splitlines()}
+    missing = [line for line in wanted if line not in existing]
+    if not missing:
+        return text
+    if not all(IMPORT_LINE.match(line) for line in wanted):
+        raise EditError("'search' and 'replace' are identical, and that text is not in the file", [HOW_TO_ADD])
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    index = _import_insert_index(text, lines)
+    if index > 0 and not lines[index - 1].endswith(("\n", "\r\n")):
+        lines[index - 1] += newline
+    return "".join(lines[:index] + [line + newline for line in missing] + lines[index:])
+
+
+def _import_insert_index(text: str, lines: list[str]) -> int:
+    """0-based line index just after the leading block of imports (or the docstring / header comments)."""
+    try:
+        body = ast.parse(text).body
+    except SyntaxError:
+        body = None
+    if body is not None:
+        index = 0
+        for position, node in enumerate(body):
+            is_docstring = position == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+            if isinstance(node, ast.Import | ast.ImportFrom) or is_docstring:
+                index = node.end_lineno or index
+            else:
+                break
+        if index:
+            return index
+    # No imports or docstring (or unparsable): go after shebang / comment / blank header lines.
+    index = 0
+    while index < len(lines) and (not lines[index].strip() or lines[index].lstrip().startswith("#")):
+        index += 1
+    return index
+
+
+def closest_block(lines: list[str], search_lines: list[str]) -> list[str] | None:
+    """The run of lines in the file most similar to the search text (None if nothing is close)."""
+    size = max(1, len(search_lines))
+    target = "\n".join(line.strip() for line in search_lines)
+    best_ratio, best_start = 0.0, None
+    for start in range(max(1, len(lines) - size + 1)):
+        candidate = "\n".join(line.strip() for line in lines[start : start + size])
+        matcher = difflib.SequenceMatcher(None, target, candidate, autojunk=False)
+        if matcher.real_quick_ratio() <= best_ratio or matcher.quick_ratio() <= best_ratio:
+            continue
+        ratio = matcher.ratio()
+        if ratio > best_ratio:
+            best_ratio, best_start = ratio, start
+    if best_start is None or best_ratio < 0.6:
+        return None
+    return [line.rstrip("\r\n") for line in lines[best_start : best_start + size]]
 
 
 def unified_diff(before_root: Path, after_root: Path, files: list[str]) -> str:

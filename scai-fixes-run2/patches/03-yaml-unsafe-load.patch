@@ -1,0 +1,12 @@
+diff --git a/files.py b/files.py
+--- a/files.py
++++ b/files.py
+@@ -27,7 +27,7 @@
+ 
+ @files_bp.route("/settings", methods=["POST"])
+ def load_settings():
+-    settings = yaml.load(request.data, Loader=yaml.Loader)
++    settings = yaml.safe_load(request.data)
+     return jsonify(settings)
+ 
+ 

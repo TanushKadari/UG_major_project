@@ -1,0 +1,21 @@
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -5,6 +5,7 @@
+ import subprocess
+ 
+ import requests
++from urllib.parse import urlparse
+ from flask import Blueprint, redirect, render_template_string, request
+ 
+ tools_bp = Blueprint("tools", __name__)
+@@ -59,6 +60,9 @@
+ @tools_bp.route("/preview")
+ def preview():
+     url = request.args.get("url")
++    parsed_url = urlparse(url)
++    if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname or parsed_url.hostname in ("localhost", "127.0.0.1", "169.254.169.254"):
++        return {"error": "invalid or forbidden url"}, 400
+     response = requests.get(url, timeout=5)
+     return {"status": response.status_code, "body": response.text[:200]}
+ 

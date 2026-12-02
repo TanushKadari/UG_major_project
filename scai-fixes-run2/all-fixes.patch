@@ -1,0 +1,225 @@
+diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -1,5 +1,6 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
+ # Written in the style an AI coding assistant commonly produces.
++import os
+ from flask import Flask
+ 
+ from auth import auth_bp
+@@ -7,7 +8,7 @@
+ from tools import tools_bp
+ 
+ app = Flask(__name__)
+-app.secret_key = "super-secret-key-123"
++app.secret_key = os.environ["SECRET_KEY"]
+ app.config["DATABASE"] = "app.db"
+ 
+ app.register_blueprint(auth_bp)
+@@ -21,4 +22,4 @@
+ 
+ 
+ if __name__ == "__main__":
+-    app.run(host="0.0.0.0", port=5000, debug=True)
++    app.run(host="127.0.0.1", port=5000)
+diff --git a/auth.py b/auth.py
+--- a/auth.py
++++ b/auth.py
+@@ -1,6 +1,7 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
+-import hashlib
+ import datetime
++import os
++from werkzeug.security import generate_password_hash, check_password_hash
+ 
+ import jwt
+ from flask import Blueprint, jsonify, request
+@@ -14,7 +15,7 @@
+ def register():
+     username = request.form["username"]
+     password = request.form["password"]
+-    password_hash = hashlib.sha256(password.encode()).hexdigest()
++    password_hash = generate_password_hash(password)
+     create_user(username, password_hash)
+     return jsonify({"status": "registered"})
+ 
+@@ -23,15 +24,12 @@
+ def login():
+     username = request.form.get("username")
+     password = request.form.get("password")
+-    password_hash = hashlib.sha256(password.encode()).hexdigest()
+-    conn = get_connection()
+-    query = "SELECT * FROM users WHERE username = '" + username + "' AND password_hash = '" + password_hash + "'"
+-    user = conn.execute(query).fetchone()
+-    if user is None:
++    user = get_user_by_name(username)
++    if user is None or not check_password_hash(user["password_hash"], password):
+         return jsonify({"error": "invalid credentials"}), 401
+     token = jwt.encode(
+         {"sub": username, "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},
+-        "jwt-secret",
++        os.environ["SECRET_KEY"],
+         algorithm="HS256",
+     )
+     return jsonify({"token": token})
+@@ -40,6 +38,6 @@
+ @auth_bp.route("/profile")
+ def profile():
+     token = request.headers.get("Authorization", "").replace("Bearer ", "")
+-    claims = jwt.decode(token, options={"verify_signature": False})
++    claims = jwt.decode(token, os.environ["SECRET_KEY"], algorithms=["HS256"])
+     user = get_user_by_name(claims["sub"])
+     return jsonify({"username": user["username"]})
+diff --git a/db.py b/db.py
+--- a/db.py
++++ b/db.py
+@@ -13,7 +13,7 @@
+ def get_user_by_name(username):
+     conn = get_connection()
+     cursor = conn.cursor()
+-    cursor.execute(f"SELECT * FROM users WHERE username = '{username}'")
++    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))
+     return cursor.fetchone()
+ 
+ 
+diff --git a/files.py b/files.py
+--- a/files.py
++++ b/files.py
+@@ -1,9 +1,10 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
++import json
+ import os
+-import pickle
+ 
+ import yaml
+-from flask import Blueprint, jsonify, request
++from flask import Blueprint, jsonify, request, send_from_directory
++from werkzeug.utils import secure_filename
+ 
+ from db import get_note
+ 
+@@ -13,21 +14,19 @@
+ 
+ @files_bp.route("/download")
+ def download():
+-    filename = request.args.get("name")
+-    path = os.path.join(UPLOAD_DIR, filename)
+-    with open(path, "rb") as f:
+-        return f.read()
++    filename = secure_filename(request.args.get("name", ""))
++    return send_from_directory(UPLOAD_DIR, filename)
+ 
+ 
+ @files_bp.route("/import-session", methods=["POST"])
+ def import_session():
+-    session_data = pickle.loads(request.data)
++    session_data = json.loads(request.data)
+     return jsonify({"restored": len(session_data)})
+ 
+ 
+ @files_bp.route("/settings", methods=["POST"])
+ def load_settings():
+-    settings = yaml.load(request.data, Loader=yaml.Loader)
++    settings = yaml.safe_load(request.data)
+     return jsonify(settings)
+ 
+ 
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -1,8 +1,13 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
++import ast
++import operator
+ import os
++import subprocess
+ 
+ import requests
++from urllib.parse import urlparse
+ from flask import Blueprint, redirect, render_template_string, request
++from markupsafe import escape
+ 
+ tools_bp = Blueprint("tools", __name__)
+ 
+@@ -10,19 +15,55 @@
+ @tools_bp.route("/ping")
+ def ping():
+     host = request.args.get("host", "127.0.0.1")
+-    result = os.popen(f"ping -c 1 {host}").read()
+-    return {"output": result}
++    try:
++        result = subprocess.run(["ping", "-c", "1", host], capture_output=True, text=True, check=True, timeout=5)
++        output = result.stdout
++    except Exception as e:
++        output = str(e)
++    return {"output": output}
+ 
+ 
+ @tools_bp.route("/calc")
+ def calc():
+     expression = request.args.get("expr")
+-    return {"result": eval(expression)}
++    
++    operators = {
++        ast.Add: operator.add,
++        ast.Sub: operator.sub,
++        ast.Mult: operator.mul,
++        ast.Div: operator.truediv,
++        ast.USub: operator.neg,
++        ast.UAdd: operator.pos,
++    }
++
++    def eval_node(node):
++        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
++            return node.value
++        elif isinstance(node, ast.Num):
++            return node.n
++        elif isinstance(node, ast.BinOp):
++            return operators[type(node.op)](eval_node(node.left), eval_node(node.right))
++        elif isinstance(node, ast.UnaryOp):
++            return operators[type(node.op)](eval_node(node.operand))
++        elif isinstance(node, ast.Expression):
++            return eval_node(node.body)
++        else:
++            raise TypeError(f"Unsupported node type: {type(node)}")
++
++    try:
++        parsed = ast.parse(expression, mode="eval")
++        result = eval_node(parsed)
++        return {"result": result}
++    except Exception:
++        return {"error": "invalid expression"}, 400
+ 
+ 
+ @tools_bp.route("/preview")
+ def preview():
+     url = request.args.get("url")
++    parsed_url = urlparse(url)
++    if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname or parsed_url.hostname in ("localhost", "127.0.0.1", "169.254.169.254"):
++        return {"error": "invalid or forbidden url"}, 400
+     response = requests.get(url, timeout=5)
+     return {"status": response.status_code, "body": response.text[:200]}
+ 
+@@ -30,16 +71,18 @@
+ @tools_bp.route("/hello")
+ def hello():
+     name = request.args.get("name", "student")
+-    return f"<h1>Hello, {name}!</h1>"
++    return f"<h1>Hello, {escape(name)}!</h1>"
+ 
+ 
+ @tools_bp.route("/render")
+ def render():
+-    template = request.args.get("template", "Hi {{ name }}")
+-    return render_template_string(template, name="student")
++    name = request.args.get("name", "student")
++    return render_template_string("Hi {{ name }}", name=name)
+ 
+ 
+ @tools_bp.route("/go")
+ def go():
+     next_url = request.args.get("next", "/")
++    if not next_url.startswith("/") or next_url.startswith("//"):
++        next_url = "/"
+     return redirect(next_url)

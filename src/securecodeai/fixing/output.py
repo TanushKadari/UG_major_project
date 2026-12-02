@@ -18,6 +18,7 @@ from securecodeai.fixing.models import ACCEPTED, GateName, GateStatus, IssueRepa
 
 STATUS_STYLE = {
     RepairStatus.VERIFIED: "bold green",
+    RepairStatus.VERIFIED_SCANNER_DISAGREES: "green",
     RepairStatus.VERIFIED_STATIC: "green",
     RepairStatus.UNVERIFIED: "yellow",
     RepairStatus.FIXED_EARLIER: "cyan",
@@ -26,7 +27,8 @@ STATUS_STYLE = {
 }
 STATUS_TEXT = {
     RepairStatus.VERIFIED: "verified",
-    RepairStatus.VERIFIED_STATIC: "verified (scan)",
+    RepairStatus.VERIFIED_SCANNER_DISAGREES: "verified (scanner disagrees)",
+    RepairStatus.VERIFIED_STATIC: "verified (scan only)",
     RepairStatus.UNVERIFIED: "unverified",
     RepairStatus.FIXED_EARLIER: "fixed earlier",
     RepairStatus.REJECTED: "not fixed",
@@ -82,7 +84,8 @@ def render_repair(report: RepairReport, console: Console, details: bool = False)
         Text(
             "✓ passed  ✗ failed  – not applicable.  apply: edits apply and compile · honest: no hiding tricks · "
             "rescan: scanners agree · exploit: the real attack is blocked · regression: features still work. "
-            "'fixed earlier': an earlier fix in this run already removed it.",
+            "'fixed earlier': an earlier fix in this run already removed it. 'scanner disagrees': the attack is "
+            "blocked and nothing broke, but a scanner can't see the fix (use --strict to reject these).",
             style="dim",
         )
     )
@@ -90,6 +93,7 @@ def render_repair(report: RepairReport, console: Console, details: bool = False)
     m = report.metrics()
     summary = Text()
     summary.append(f"{m.verified} verified", style="bold green")
+    summary.append(f", {m.verified_scanner_disagrees} verified (scanner disagrees)")
     summary.append(f", {m.verified_static} verified by scanners only, {m.fixed_earlier} fixed earlier, ")
     summary.append(f"{m.unverified} unverified", style="yellow")
     summary.append(", ")
@@ -99,8 +103,9 @@ def render_repair(report: RepairReport, console: Console, details: bool = False)
     if m.claimed_fixed:
         console.print(
             Text(
-                f"The AI claimed 'fixed' {m.claimed_fixed} times; the gates disagreed {m.false_fix_claims} times. "
-                f"Scanners accepted a fix the attack still beat: {m.static_gap}.",
+                f"The AI said 'fixed' {m.claimed_fixed} times; {m.false_fix_claims} of those fixes failed a check. "
+                f"Scanners accepted a fix the attack still beat: {m.static_gap}. "
+                f"Attack blocked but a scanner still complained: {m.static_over_rejection}.",
                 style="dim",
             )
         )

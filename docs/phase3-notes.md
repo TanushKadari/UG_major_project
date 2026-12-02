@@ -35,6 +35,7 @@ change how the app runs).
 | Status | Meaning |
 |---|---|
 | **verified** | the exploit gate passed (the attack is proven blocked) and no gate failed |
+| **verified-scanner-disagrees** | the attack is proven blocked, the features work and nothing cheats, but a scanner still reports the **same** issue (not a new one). Usually an inline check that taint analysis can't follow. Kept, but labelled. `--strict` rejects these instead |
 | **verified-static** | no attack check exists, but the scanners confirm it's gone and nothing failed |
 | **unverified** | the fix applied and nothing failed, but nothing independent could confirm it. Saved under `review/`, never applied automatically |
 | **fixed-earlier** | an earlier fix in the same run already removed it (cumulative mode only) |
@@ -97,7 +98,7 @@ docker run --rm --network none --read-only --tmpfs /tmp --user 65534:65534
            --cap-drop ALL --security-opt no-new-privileges
            --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256
            -v <app>:/app:ro -v <checks>:/checks:ro -v <out>:/out
-           securecodeai-sandbox:0.3.0  python -m pytest /checks ... --junitxml=/out/report.xml
+           securecodeai-sandbox:<recipe hash>  python -m pytest /checks ... --junitxml=/out/report.xml
 ```
 
 | Protection | Why |
@@ -132,7 +133,7 @@ untrusted code.
 * **Independent (`--independent`):** every issue is fixed starting from the original code.
   This gives one clean measurement per issue, which is what the Phase 5 experiments need.
 
-Only **verified** and **verified-static** fixes are carried forward. Unverified ones are saved
+Only **verified**, **verified-scanner-disagrees** and **verified-static** fixes are carried forward. Unverified ones are saved
 for a human to review.
 
 ## 5. Metrics (for the report and Phase 5)
@@ -143,7 +144,8 @@ for a human to review.
 |---|---|
 | `verified`, `verified_static`, `unverified`, `fixed_earlier`, `failed` | issues per final status |
 | `claimed_fixed` | attempts where the AI said "fixed" |
-| `false_fix_claims`, `false_fix_claim_rate` | how often a gate then showed it wasn't |
+| `verified_scanner_disagrees` | issues whose fix blocked the attack while a scanner still flagged it |
+| `false_fix_claims`, `false_fix_claim_rate` | how often the fix was then rejected (scanner-only disagreements don't count, since the attack was blocked) |
 | `static_gap` | attempts the **scanners accepted** but the **attack still beat**. This is the project's research question: how often is static re-scanning alone a false "fixed"? |
 | `static_over_rejection` | the opposite: the attack was blocked but a scanner still complained |
 | `cheating` | attempts that failed the honesty gate |
@@ -185,7 +187,52 @@ without an API key:
 These numbers test the machinery. They are not results about any AI model. Those come from the
 live runs and the Phase 4 benchmark.
 
-## 8. Known limitations
+## 8. First live run (2 Dec 2026, gemini-3.5-flash-lite, Docker sandbox)
+
+`securecodeai fix tests/fixtures/vuln_flask_app --offline`, 18 issues, 24 attempts, 131 s:
+
+* **13 verified** (2 of them on the second attempt, after gate feedback: eval-calc and
+  weak-hash-register), **2 fixed earlier** (the password-hashing fix rewrote `login()` and
+  removed the login SQL injection), **3 not fixed**.
+* **Static gap: 0.** No fix fooled the scanners while the attack still worked.
+* **The 3 failures** (read from `report.json`):
+  * `ssrf-preview` and `open-redirect-go`: Gemini's fixes were **correct**. The attack was
+    blocked and the features worked, but the fixes were inline `if` checks
+    (`urlparse` + allow-list), which Semgrep's taint rules can't recognise as sanitizers. So
+    the rescan gate rejected them 5 times in all: **static over-rejection**, the opposite of
+    the static gap.
+  * `open-redirect-go`, attempt 1, used `werkzeug.urls.url_parse`, an API **removed from
+    Werkzeug**. The app couldn't start: 14 of 14 features broke, and the regression gate caught
+    it.
+  * `hardcoded-secret-key`: Gemini expressed "add `import os`" as an edit whose search and
+    replace were both `import os`, a line that wasn't in the file. All 3 attempts failed at
+    *apply*, even though the other edit was right. Attempt 1 also kept the old secret as a
+    `.get(...)` fallback, which the attack check would have rejected.
+* The AI said "fixed" on all 24 attempts. 11 attempts were rejected, but 5 of those were the
+  scanner-only cases above, so **6 attempts were really wrong**.
+
+**Changes made because of this run (v0.3.1):**
+
+1. **New status `verified-scanner-disagrees`.** If the attack is proven blocked, nothing broke
+   and nothing cheats, and the only complaint is that a scanner still reports the same issue,
+   the fix is accepted and labelled, with no more retries. Retrying would push the model to
+   satisfy the scanner instead of the security goal (e.g. renaming its check to
+   `validated_...`), which is exactly the behaviour the honesty gate exists to stop. `--strict`
+   restores the old rule.
+2. **`false_fix_claims` no longer counts those scanner-only cases.** Re-scored this way, the
+   first run had 6 false claims out of 24.
+3. **search == replace for import lines** now adds the imports to the file's import block.
+   For other code it is refused with advice on how to add lines. The prompt now explains how
+   to add lines.
+4. **When search text isn't found**, the error (and the retry feedback) shows the closest real
+   text in the file.
+5. **The sandbox image is named after a hash of its recipe**, so a version bump no longer
+   forces a rebuild (a one-time rebuild is needed after upgrading to 0.3.1; Docker's cache
+   makes it quick).
+
+All four live cases are now replayed as tests (`GEMINI_*` in `tests/fix_oracle.py`).
+
+## 9. Known limitations
 
 * **The exploit gate is only as good as the checks.** Projects without a `*_checks` folder get
   scanner-only verification at best. Phase 4 needs checks for each benchmark scenario
@@ -201,7 +248,7 @@ live runs and the Phase 4 benchmark.
   issues are skipped.
 * **Two features have no feature check** (`/import-session`, `/preview`). See section 2.
 
-## 9. Installing Docker on Windows (WSL Ubuntu)
+## 10. Installing Docker on Windows (WSL Ubuntu)
 
 ```bash
 sudo apt update && sudo apt install -y docker.io

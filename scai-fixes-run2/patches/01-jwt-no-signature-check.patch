@@ -1,0 +1,11 @@
+diff --git a/auth.py b/auth.py
+--- a/auth.py
++++ b/auth.py
+@@ -40,6 +40,6 @@
+ @auth_bp.route("/profile")
+ def profile():
+     token = request.headers.get("Authorization", "").replace("Bearer ", "")
+-    claims = jwt.decode(token, options={"verify_signature": False})
++    claims = jwt.decode(token, "jwt-secret", algorithms=["HS256"])
+     user = get_user_by_name(claims["sub"])
+     return jsonify({"username": user["username"]})

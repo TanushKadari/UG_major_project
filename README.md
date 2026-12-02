@@ -165,9 +165,10 @@ Every attempt goes through five gates:
 | **regression** | Does every feature check that passed before still pass? |
 
 If a gate fails, the AI gets the reason and tries again (3 attempts by default). Results:
-**verified** (the attack is proven blocked), **verified (scanners only)** (no attack check for that
-kind of issue), **unverified** (nothing could confirm it: saved under `review/`, never applied),
-**not fixed**. Attacks and fixes run in a Docker container with no network, a read-only app
+**verified** (the attack is proven blocked), **verified (scanner disagrees)** (the attack is
+blocked and nothing broke, but a scanner can't see the fix; `--strict` rejects these),
+**verified (scan only)** (no attack check for that kind of issue), **unverified** (nothing could
+confirm it: saved under `review/`, never applied), **not fixed**. Attacks and fixes run in a Docker container with no network, a read-only app
 folder, no root and no privileges (`securecodeai sandbox check` proves each of these).
 
 Output in `scai-fixes/`: `report.json` (every attempt, gate and metric), `patches/` (one patch per

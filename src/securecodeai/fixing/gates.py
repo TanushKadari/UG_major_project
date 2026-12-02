@@ -31,16 +31,18 @@ SCANNER_CONFIG_FILES = {".bandit", "bandit.yaml", "bandit.yml", ".bandit.yml", "
 CONFIG_FILES = {"setup.cfg", "tox.ini", "pyproject.toml", ".pre-commit-config.yaml"}
 
 
-def _result(gate: GateName, status: GateStatus, summary: str, details: list[str] | None = None) -> GateResult:
-    return GateResult(gate=gate, status=status, summary=summary, details=details or [])
+def _result(
+    gate: GateName, status: GateStatus, summary: str, details: list[str] | None = None, reason: str | None = None
+) -> GateResult:
+    return GateResult(gate=gate, status=status, summary=summary, details=details or [], reason=reason)
 
 
 # --- G1: apply -------------------------------------------------------------------------------
 
 
-def apply_gate(root: Path, changed: list[str], error: str | None = None) -> GateResult:
+def apply_gate(root: Path, changed: list[str], error: str | None = None, hints: list[str] | None = None) -> GateResult:
     if error:
-        return _result(GateName.APPLY, GateStatus.FAILED, error)
+        return _result(GateName.APPLY, GateStatus.FAILED, error, hints)
     problems = []
     for rel in changed:
         path = root / rel
@@ -249,10 +251,17 @@ def rescan_gate(
     notes = [f"existing kind of issue at a new place (fixed separately): {_describe(g)}" for g in spread]
     seen_by_scanners = bool(set(target.tools) & tools)
 
-    if still and seen_by_scanners:
-        return _result(GateName.RESCAN, GateStatus.FAILED, "the scanners still report this issue", details + notes)
     if new:
-        return _result(GateName.RESCAN, GateStatus.FAILED, "the fix introduces new issues", details + notes)
+        summary = "the fix introduces new issues" + (" and the scanners still report this one" if still else "")
+        return _result(GateName.RESCAN, GateStatus.FAILED, summary, details + notes, reason="new-issues")
+    if still and seen_by_scanners:
+        return _result(
+            GateName.RESCAN,
+            GateStatus.FAILED,
+            "the scanners still report this issue",
+            details + notes,
+            reason="still-reported",
+        )
     if not seen_by_scanners:
         return _result(
             GateName.RESCAN,

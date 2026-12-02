@@ -21,6 +21,7 @@ JUnit XML report pytest writes.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import shutil
@@ -37,7 +38,21 @@ from pathlib import Path
 from securecodeai import __version__
 
 SANDBOX_DIR = Path(__file__).resolve().parent.parent / "data" / "sandbox"
-DEFAULT_IMAGE = f"securecodeai-sandbox:{__version__}"
+
+
+def _image_tag() -> str:
+    """Name the image after its recipe, so it only needs rebuilding when the recipe changes
+    (not on every SecureCodeAI version)."""
+    digest = hashlib.sha256()
+    try:
+        for name in ("Dockerfile", "sandbox-requirements.txt"):
+            digest.update((SANDBOX_DIR / name).read_bytes())
+    except OSError:
+        return f"securecodeai-sandbox:{__version__}"
+    return f"securecodeai-sandbox:{digest.hexdigest()[:12]}"
+
+
+DEFAULT_IMAGE = _image_tag()
 DEFAULT_TIMEOUT = 180
 EXPLOIT_PREFIX = "test_exploit_"
 CHECK_PYTEST_ARGS = ["-q", "-p", "no:cacheprovider", "-o", "python_files=check_*.py", "-W", "ignore"]

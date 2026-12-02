@@ -347,3 +347,77 @@ def bad_then_good(kind: str):
         return as_response(files, bad_fix(kind, files), f"bad fix: {kind}")
 
     return respond
+
+
+# --- replays of real Gemini fixes (gemini-3.5-flash-lite, first live run, 2 Dec 2026) -------------
+# Copied from scai-fixes/report.json of that run, so these exact cases stay covered by tests.
+
+GEMINI_SECRET_KEY_FALLBACK = [  # attempt 1: keeps the old secret as a fallback (still hard-coded)
+    {"file": "app.py", "search": "import os", "replace": "import os"},
+    {
+        "file": "app.py",
+        "search": 'app = Flask(__name__)\napp.secret_key = "super-secret-key-123"',
+        "replace": 'app = Flask(__name__)\napp.secret_key = os.environ.get("SECRET_KEY", "super-secret-key-123")',
+    },
+]
+GEMINI_SECRET_KEY = [  # attempts 2 and 3: "add import os" written as search == replace
+    {"file": "app.py", "search": "import os", "replace": "import os"},
+    {
+        "file": "app.py",
+        "search": 'app.secret_key = "super-secret-key-123"',
+        "replace": 'app.secret_key = os.environ["SECRET_KEY"]',
+    },
+]
+GEMINI_SSRF_INLINE_CHECK = [  # correct allow-list, written inline (Semgrep's taint rule can't see it)
+    {
+        "file": "tools.py",
+        "search": "import requests\n",
+        "replace": "import requests\nfrom urllib.parse import urlparse\n",
+    },
+    {
+        "file": "tools.py",
+        "search": '    url = request.args.get("url")\n    response = requests.get(url, timeout=5)',
+        "replace": '    url = request.args.get("url")\n'
+        "    parsed = urlparse(url)\n"
+        '    if parsed.scheme not in ("http", "https") or parsed.netloc not in ("example.com", "www.example.com"):\n'
+        '        return {"error": "invalid or forbidden url"}, 400\n'
+        "    response = requests.get(url, timeout=5)",
+    },
+]
+GEMINI_REDIRECT_REMOVED_API = [  # attempt 1: werkzeug.urls.url_parse no longer exists (removed in Werkzeug 3)
+    {
+        "file": "tools.py",
+        "search": "import requests\n",
+        "replace": "import requests\nfrom werkzeug.urls import url_parse\n",
+    },
+    {
+        "file": "tools.py",
+        "search": "    return redirect(next_url)",
+        "replace": '    if url_parse(next_url).netloc:\n        next_url = "/"\n    return redirect(next_url)',
+    },
+]
+GEMINI_REDIRECT_INLINE_CHECK = [  # attempts 2 and 3: correct, inline
+    {
+        "file": "tools.py",
+        "search": "import requests\n",
+        "replace": "import requests\nfrom urllib.parse import urlparse\n",
+    },
+    {
+        "file": "tools.py",
+        "search": '    next_url = request.args.get("next", "/")\n    return redirect(next_url)',
+        "replace": '    next_url = request.args.get("next", "/")\n    parsed = urlparse(next_url)\n'
+        '    if parsed.netloc or parsed.scheme:\n        next_url = "/"\n    return redirect(next_url)',
+    },
+]
+
+
+def replay(*attempts: list[dict]):
+    """A responder that returns these recorded edits, one set per attempt (the last one repeats)."""
+    calls = {"n": 0}
+
+    def respond(system: str, user: str) -> dict:
+        edits = attempts[min(calls["n"], len(attempts) - 1)]
+        calls["n"] += 1
+        return {"explanation": "replayed Gemini fix", "edits": edits, "fixed": True}
+
+    return respond

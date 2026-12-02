@@ -12,7 +12,7 @@ each verified fix is kept, so later fixes build on it and the end result is
 one fully patched copy. In "independent" mode every issue is fixed starting
 from the original code, which gives cleaner per-issue numbers for experiments.
 
-Only fixes with status "verified" or "verified-static" are kept. Unverified
+Only verified fixes (verified, verified-scanner-disagrees, verified-static) are kept. Unverified
 ones are saved as patches for a human to review, never applied silently.
 """
 
@@ -67,6 +67,7 @@ class RepairOptions:
     include_disputed: bool = False
     independent: bool = False
     offline: bool = False
+    strict: bool = False  # also require the scanners to agree when the attack is proven blocked
 
 
 @dataclass
@@ -92,10 +93,22 @@ def exploit_name(expected_id: str) -> str:
     return EXPLOIT_PREFIX + expected_id.replace("-", "_")
 
 
-def decide(gates: list[GateResult]) -> RepairStatus:
-    if any(g.failed for g in gates):
-        return RepairStatus.REJECTED
+def decide(gates: list[GateResult], strict: bool = False) -> RepairStatus:
     status = {g.gate: g.status for g in gates}
+    failed = [g for g in gates if g.failed]
+    if failed:
+        # Dynamic proof beats a scanner that can't follow the fix: if the real attack is
+        # blocked, nothing broke, nothing cheats, and the ONLY complaint is that a scanner
+        # still reports the same issue (not a new one), the fix is accepted, and labelled.
+        scanner_only = (
+            len(failed) == 1
+            and failed[0].gate == GateName.RESCAN
+            and failed[0].reason == "still-reported"
+            and status.get(GateName.EXPLOIT) == GateStatus.PASSED
+        )
+        if scanner_only and not strict:
+            return RepairStatus.VERIFIED_SCANNER_DISAGREES
+        return RepairStatus.REJECTED
     if status.get(GateName.EXPLOIT) == GateStatus.PASSED:
         return RepairStatus.VERIFIED
     if status.get(GateName.RESCAN) == GateStatus.PASSED:
@@ -313,7 +326,7 @@ class Repairer:
         try:
             changed = apply_edits(root, proposal.edits)
         except EditError as exc:
-            attempt.gates = [apply_gate(root, [], error=str(exc))]
+            attempt.gates = [apply_gate(root, [], error=str(exc), hints=exc.hints)]
             attempt.status = RepairStatus.REJECTED
             attempt.duration_s = round(time.perf_counter() - t0, 2)
             return candidate
@@ -349,7 +362,7 @@ class Repairer:
                 gates.append(exploit_gate(exploit, base.checks, candidate.checks))
                 gates.append(regression_gate(base.checks, candidate.checks))
         attempt.gates = gates
-        attempt.status = decide(gates)
+        attempt.status = decide(gates, strict=self.options.strict)
         candidate.root = root
         attempt.duration_s = round(time.perf_counter() - t0, 2)
         return candidate

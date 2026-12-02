@@ -1,0 +1,10 @@
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -83,4 +83,6 @@
+ @tools_bp.route("/go")
+ def go():
+     next_url = request.args.get("next", "/")
++    if not next_url.startswith("/") or next_url.startswith("//"):
++        next_url = "/"
+     return redirect(next_url)

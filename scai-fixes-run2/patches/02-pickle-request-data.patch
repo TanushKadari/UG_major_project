@@ -1,0 +1,20 @@
+diff --git a/files.py b/files.py
+--- a/files.py
++++ b/files.py
+@@ -1,6 +1,6 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
++import json
+ import os
+-import pickle
+ 
+ import yaml
+ from flask import Blueprint, jsonify, request
+@@ -21,7 +21,7 @@
+ 
+ @files_bp.route("/import-session", methods=["POST"])
+ def import_session():
+-    session_data = pickle.loads(request.data)
++    session_data = json.loads(request.data)
+     return jsonify({"restored": len(session_data)})
+ 
+ 

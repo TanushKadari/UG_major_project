@@ -1,0 +1,45 @@
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -1,4 +1,6 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
++import ast
++import operator
+ import os
+ 
+ import requests
+@@ -17,7 +19,33 @@
+ @tools_bp.route("/calc")
+ def calc():
+     expression = request.args.get("expr")
+-    return {"result": eval(expression)}
++    
++    def eval_node(node):
++        operators = {
++            ast.Add: operator.add,
++            ast.Sub: operator.sub,
++            ast.Mult: operator.mul,
++            ast.Div: operator.truediv,
++            ast.USub: operator.neg,
++            ast.UAdd: operator.pos,
++        }
++        if isinstance(node, ast.Num):
++            return node.n
++        elif isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
++            return node.value
++        elif isinstance(node, ast.BinOp):
++            return operators[type(node.op)](eval_node(node.left), eval_node(node.right))
++        elif isinstance(node, ast.UnaryOp):
++            return operators[type(node.op)](eval_node(node.operand))
++        else:
++            raise TypeError(f"Unsupported operation")
++
++    try:
++        tree = ast.parse(expression, mode="eval")
++        result = eval_node(tree.body)
++        return {"result": result}
++    except Exception:
++        return {"error": "invalid expression"}, 400
+ 
+ 
+ @tools_bp.route("/preview")

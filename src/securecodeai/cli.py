@@ -230,6 +230,9 @@ def fix(
         False, "--independent", help="Fix every issue starting from the original code (for experiments)."
     ),
     offline: bool = typer.Option(False, "--offline", help="Skip anything that needs the internet (dependency issues)."),
+    strict: bool = typer.Option(
+        False, "--strict", help="Reject a fix if a scanner still reports the issue, even when the attack is blocked."
+    ),
     out: Path = typer.Option(Path("scai-fixes"), "--out", "-o", help="Where to save the report and patches."),
     details: bool = typer.Option(False, "--details", "-d", help="Show every attempt, gate and diff."),
     llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
@@ -291,7 +294,12 @@ def fix(
         checks_dir=checks,
         truth=GroundTruth.load(expected) if expected else None,
         options=RepairOptions(
-            attempts=attempts, min_severity=min_severity, only=issue, independent=independent, offline=offline
+            attempts=attempts,
+            min_severity=min_severity,
+            only=issue,
+            independent=independent,
+            offline=offline,
+            strict=strict,
         ),
         progress=lambda message: console.print(f"[dim]{message}[/dim]"),
         max_chars=settings.max_chars,

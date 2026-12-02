@@ -66,7 +66,8 @@ Rules:
 - Change only what this fix needs. Other issues will be fixed separately.
 
 How to answer:
-- "edits": search/replace edits. "search" must be copied EXACTLY from the file, WITHOUT the line numbers, as whole lines, with enough surrounding lines to appear only once. "replace" is the new text for those lines. Adding an import is a separate edit.
+- "edits": search/replace edits. "search" must be text that is ALREADY in the file, copied EXACTLY, WITHOUT the line numbers, as whole lines, with enough surrounding lines to appear only once. "replace" is the new text for those lines.
+- To ADD lines (for example a new import such as "import os"), use an existing line as "search", and put that same line plus the new lines in "replace". Never put text in "search" that is not in the file yet.
 - To create a new file, give its path with an empty "search".
 - "explanation": two or three plain sentences: what was wrong and what the fix changes.
 - "fixed": true only if you are confident these edits remove the vulnerability.
