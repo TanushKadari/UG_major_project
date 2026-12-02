@@ -35,6 +35,10 @@ securecodeai tools          # check every scanner is installed
 
 Every time you come back: `cd ~/UG_major_project && source .venv/bin/activate`.
 
+**Pushing to GitHub from Ubuntu (one time):** `sudo apt install -y gh && gh auth login`, then
+choose GitHub.com, HTTPS, "Yes" to authenticate Git, and "Login with a web browser". If no
+browser opens, go to https://github.com/login/device in Windows and enter the code shown.
+
 ## Usage
 
 ```bash
@@ -80,8 +84,13 @@ securecodeai scan tests/fixtures/safe_flask_app             # same features, wri
    ```bash
    securecodeai llm check
    ```
-   This lists the models your key can use and sends one tiny test request. If the default model
-   fails, pick one from the list and add `SCAI_LLM_MODEL=<name>` to `.env`.
+   This lists the models your key can use (`--all` shows every one) and sends one tiny test
+   request. Test another model with `securecodeai llm check --model <name>`; when one works, add
+   `SCAI_LLM_MODEL=<name>` to `.env`.
+
+   The newest models are often overloaded (**503**) or have little or no free quota (**429**).
+   In our first tests (December 2026), `gemini-3.5-flash-lite` worked reliably on the free tier.
+   Pin an exact model name rather than a `-latest` alias, so results stay comparable.
 
 ### Using it
 ```bash
@@ -98,7 +107,12 @@ securecodeai scan tests/fixtures/vuln_flask_app --llm --expected tests/fixtures/
 | `--no-llm-cache` | Ask again instead of reusing stored answers |
 
 A scan with `--llm` makes about **two requests** (one review, one triage), so the free tier
-goes a long way. Answers are cached in `.scai_cache/llm/`: re-running the same scan costs
+goes a long way. If a request hits a used-up quota, the tool stops retrying right away and the
+rest of the scan still completes without the AI parts.
+
+With `--expected`, the evaluation also shows **recall and precision after AI triage** (issues
+the AI disputed treated as not reported), and scores each tool only on the issues it is meant
+to find (the AI and code scanners on code bugs, pip-audit and the package checker on dependencies). Answers are cached in `.scai_cache/llm/`: re-running the same scan costs
 nothing and gives identical results. Delete that folder or use `--no-llm-cache` for fresh answers.
 
 **Privacy:** `--llm` sends your code to Google. Don't use it on code you aren't allowed to share.

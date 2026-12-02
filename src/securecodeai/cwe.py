@@ -53,6 +53,12 @@ CWE_CATALOG: dict[int, tuple[str, str]] = {
     489: ("Active Debug Code", "misconfiguration"),
     605: ("Binding to All Network Interfaces", "misconfiguration"),
     703: ("Improper Exception Handling", "robustness"),
+    # Broad "category" CWEs (see GENERIC_CWES)
+    74: ("Injection (general)", "injection"),
+    664: ("Improper Control of a Resource", "other"),
+    693: ("Protection Mechanism Failure", "other"),
+    707: ("Improper Neutralization", "injection"),
+    710: ("Coding Standard Violation", "other"),
     # Common in LLM reviews
     11: ("ASP.NET Debug Binary", "misconfiguration"),
     23: ("Relative Path Traversal", "access-control"),
@@ -103,6 +109,11 @@ _CLUSTERS: list[set[int]] = [
 ]
 _CLUSTER_OF: dict[int, int] = {cwe: min(group) for group in _CLUSTERS for cwe in group}
 
+# Very broad "category" CWEs. An LLM sometimes labels a specific bug with one of
+# these (e.g. CWE-20 "Improper Input Validation" for an unsafe yaml.load), so a
+# finding with a generic CWE may merge with any issue reported on the same line.
+GENERIC_CWES = frozenset({20, 74, 664, 693, 707, 710})
+
 _CWE_RE = re.compile(r"(?:CWE[-_ ]?)?(\d{1,5})", re.IGNORECASE)
 
 
@@ -148,6 +159,10 @@ def cwe_family(cwe: str | None) -> str:
         return "other"
     entry = CWE_CATALOG.get(number)
     return entry[1] if entry else "other"
+
+
+def is_generic_cwe(cwe: str | None) -> bool:
+    return cwe_number(cwe) in GENERIC_CWES
 
 
 def cwe_cluster(cwe: str | None) -> int | None:

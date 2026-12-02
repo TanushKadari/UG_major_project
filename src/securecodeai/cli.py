@@ -135,6 +135,7 @@ def list_tools() -> None:
 def llm_check(
     model: str | None = typer.Option(None, "--model", help="Test this model instead of SCAI_LLM_MODEL."),
     provider: str | None = typer.Option(None, "--provider", help="gemini or ollama."),
+    all_models: bool = typer.Option(False, "--all", help="List every available model."),
 ) -> None:
     """Check that your API key works, list available models, and send one tiny test request."""
     settings = LLMSettings.from_env(model=model, provider=provider)
@@ -155,9 +156,15 @@ def llm_check(
     except (LLMError, NotImplementedError) as exc:
         models = []
         console.print(f"[yellow]Could not list models:[/yellow] {exc}")
-    if models:
+    if models and all_models:
+        console.print(f"Models available to you ({len(models)}):")
+        for name in models:
+            console.print(f"  {name}")
+    elif models:
         shown = _suggested_models(models)
-        console.print(f"Models available to you ({len(models)} total), e.g.: " + ", ".join(shown[:10]))
+        console.print(
+            f"Models available to you ({len(models)} total), e.g.: " + ", ".join(shown[:10]) + "  (--all for every one)"
+        )
 
     with console.status("Sending a test request..."):
         try:
@@ -165,7 +172,12 @@ def llm_check(
         except LLMError as exc:
             console.print(f"[red]Test request failed:[/red] {exc}")
             if models:
-                console.print("Try one of the models above, e.g. add  SCAI_LLM_MODEL=<name>  to your .env file.")
+                lite = [m for m in _suggested_models(models) if "lite" in m][:3]
+                hint = f" Lite models are usually less busy, e.g. {', '.join(lite)}." if lite else ""
+                console.print(
+                    f"Try another model:  securecodeai llm check --model <name>.{hint} "
+                    "When one works, add  SCAI_LLM_MODEL=<name>  to your .env file."
+                )
             raise typer.Exit(1) from exc
     version = client.usage.model_version or settings.resolved_model
     console.print(f"[green]Success.[/green] The model replied '{reply.status}' (version: {version}).")

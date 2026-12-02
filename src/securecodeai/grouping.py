@@ -1,14 +1,16 @@
 """Group findings from different tools that describe the same issue.
 
-Phase 1 rule (deliberately simple and explainable):
+Rules (deliberately simple and explainable):
   * code findings join a group if they are in the same file, within
     `line_window` lines (or overlapping ranges), and their CWEs are in the same
     cluster (see cwe.py). Findings without a CWE only merge with exact duplicates.
+  * a finding labelled with a broad "category" CWE (e.g. CWE-20) merges with
+    any issue on the same line, since it is a vaguer name for the same problem.
+  * AI-reviewer findings get 2 extra lines of tolerance (LLMs point a line or two off).
   * dependency findings join a group if they concern the same package in the
     same manifest.
 
-Phase 2 replaces this with a correlation engine that also uses the LLM's
-judgement and outputs a calibrated confidence.
+`correlation.py` then rates how much evidence supports each group.
 """
 
 from __future__ import annotations
@@ -17,8 +19,11 @@ import hashlib
 
 from packaging.utils import canonicalize_name
 
-from securecodeai.cwe import cwe_cluster, cwe_family, cwe_name
+from securecodeai.cwe import cwe_cluster, cwe_family, cwe_name, is_generic_cwe
 from securecodeai.models import Finding, FindingGroup, FindingKind, Location
+
+LLM_TOOL = "llm-review"
+LLM_EXTRA_WINDOW = 2  # LLMs often point a line or two off the exact statement
 
 
 class _GroupBuilder:
@@ -27,8 +32,17 @@ class _GroupBuilder:
 
     @property
     def lead(self) -> Finding:
-        """The most severe member; its CWE and title represent the group."""
-        return max(self.members, key=lambda f: (f.severity.rank, f.cwe is not None))
+        """The member whose CWE and title represent the group.
+
+        Most severe first; on ties prefer a specific CWE over a generic or missing
+        one, and a rule-based tool's label over the AI reviewer's.
+        """
+
+        def key(f: Finding) -> tuple:
+            specific = f.cwe is not None and not is_generic_cwe(f.cwe)
+            return (f.severity.rank, specific, f.tool != LLM_TOOL)
+
+        return max(self.members, key=key)
 
     def matches(self, finding: Finding, line_window: int) -> bool:
         first = self.members[0]
@@ -42,6 +56,8 @@ class _GroupBuilder:
 
         if not _lines_close(self.members, finding, line_window):
             return False
+        if is_generic_cwe(finding.cwe) or any(is_generic_cwe(m.cwe) for m in self.members):
+            return _lines_close(self.members, finding, 0)
         new_cluster = cwe_cluster(finding.cwe)
         if new_cluster is None:
             return any(m.tool == finding.tool and m.rule_id == finding.rule_id for m in self.members)
@@ -72,10 +88,6 @@ class _GroupBuilder:
             tools=sorted({m.tool for m in self.members}),
             fingerprints=[m.fingerprint for m in self.members],
         )
-
-
-LLM_TOOL = "llm-review"
-LLM_EXTRA_WINDOW = 2  # LLMs often point a line or two off the exact statement
 
 
 def _lines_close(members: list[Finding], finding: Finding, window: int) -> bool:

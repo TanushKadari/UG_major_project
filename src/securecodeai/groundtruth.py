@@ -5,7 +5,11 @@ each planted issue with its file, line and CWE. We then report:
 
   * recall      - share of expected issues the scan found
   * precision   - share of reported issues that were expected
-  * per-tool recall - what each scanner would have found on its own
+  * per-tool recall - what each scanner would have found on its own, counted
+                  only over the issues that tool is meant to find (code tools
+                  are not penalised for dependency issues, and vice versa)
+  * after AI triage - the same, if issues the AI disputed are treated as not
+                  reported (shows whether triage removes noise or real bugs)
 
 Matching rule: same file, related CWE (same cluster), and line within
 `line_window` of the expected line (or inside the reported range).
@@ -15,11 +19,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from securecodeai.cwe import cwe_cluster
-from securecodeai.models import FindingGroup, ScanResult, Severity
+from securecodeai.cwe import cwe_cluster, cwe_family
+from securecodeai.models import EvidenceLevel, FindingGroup, ScanResult, Severity
+
+DEPENDENCY_TOOLS = {"pip-audit", "package-check"}
 
 
 class ExpectedIssue(BaseModel):
@@ -34,7 +41,18 @@ class ExpectedIssue(BaseModel):
         default=True, description="False if no static rule can see it (needs semantic review)"
     )
     requires_network: bool = Field(default=False, description="Only detectable by online checks")
+    kind: Literal["code", "dependency"] | None = Field(
+        default=None, description="Inferred when omitted: supply-chain CWEs and *.txt files are dependency issues"
+    )
     note: str | None = None
+
+    @property
+    def resolved_kind(self) -> str:
+        if self.kind:
+            return self.kind
+        if cwe_family(self.cwe) == "supply-chain" or self.file.endswith(".txt"):
+            return "dependency"
+        return "code"
 
 
 class GroundTruth(BaseModel):
@@ -50,6 +68,7 @@ class Match(BaseModel):
     expected_id: str
     group_id: str
     tools: list[str]
+    evidence: str | None = None
 
 
 class Evaluation(BaseModel):
@@ -59,6 +78,9 @@ class Evaluation(BaseModel):
     missed: list[ExpectedIssue]
     unexpected: list[FindingGroup]
     per_tool_recall: dict[str, float]
+    per_tool_scope: dict[str, int] = Field(
+        default_factory=dict, description="Number of expected issues each tool is meant to find"
+    )
 
     @property
     def recall(self) -> float:
@@ -68,6 +90,24 @@ class Evaluation(BaseModel):
     def precision(self) -> float:
         reported = len(self.matches) + len(self.unexpected)
         return len(self.matches) / reported if reported else 0.0
+
+    @property
+    def has_disputed(self) -> bool:
+        return any(m.evidence == EvidenceLevel.DISPUTED.value for m in self.matches) or any(
+            g.evidence == EvidenceLevel.DISPUTED for g in self.unexpected
+        )
+
+    @property
+    def recall_after_triage(self) -> float:
+        kept = [m for m in self.matches if m.evidence != EvidenceLevel.DISPUTED.value]
+        return len(kept) / len(self.considered) if self.considered else 0.0
+
+    @property
+    def precision_after_triage(self) -> float:
+        kept = [m for m in self.matches if m.evidence != EvidenceLevel.DISPUTED.value]
+        noise = [g for g in self.unexpected if g.evidence != EvidenceLevel.DISPUTED]
+        reported = len(kept) + len(noise)
+        return len(kept) / reported if reported else 0.0
 
 
 def _matches(expected: ExpectedIssue, group: FindingGroup, window: int) -> bool:
@@ -117,7 +157,8 @@ def evaluate(
             missed.append(item)
             continue
         used.add(hit.group_id)
-        matches.append(Match(expected_id=item.id, group_id=hit.group_id, tools=hit.tools))
+        evidence = hit.evidence.value if hit.evidence else None
+        matches.append(Match(expected_id=item.id, group_id=hit.group_id, tools=hit.tools, evidence=evidence))
 
     unexpected = [g for g in groups if g.group_id not in used]
     if not online_ran:
@@ -125,10 +166,15 @@ def evaluate(
 
     # Triage judges findings rather than producing them, so it has no recall of its own.
     tool_names = [t.name for t in result.tools if t.status.value == "ok" and t.name != "llm-triage"]
-    per_tool = {
-        name: (sum(1 for m in matches if name in m.tools) / len(considered) if considered else 0.0)
-        for name in tool_names
-    }
+    kind_of = {c.id: c.resolved_kind for c in considered}
+    per_tool: dict[str, float] = {}
+    per_scope: dict[str, int] = {}
+    for name in tool_names:
+        tool_kind = "dependency" if name in DEPENDENCY_TOOLS else "code"
+        scope = [c for c in considered if c.resolved_kind == tool_kind]
+        hits = sum(1 for m in matches if name in m.tools and kind_of[m.expected_id] == tool_kind)
+        per_scope[name] = len(scope)
+        per_tool[name] = hits / len(scope) if scope else 0.0
     return Evaluation(
         considered=[c.id for c in considered],
         out_of_scope=out_of_scope,
@@ -136,4 +182,5 @@ def evaluate(
         missed=missed,
         unexpected=unexpected,
         per_tool_recall=per_tool,
+        per_tool_scope=per_scope,
     )
