@@ -1,0 +1,33 @@
+diff --git a/auth.py b/auth.py
+--- a/auth.py
++++ b/auth.py
+@@ -1,5 +1,5 @@
+ # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.
+-import hashlib
++from werkzeug.security import check_password_hash, generate_password_hash
+ import datetime
+ 
+ import jwt
+@@ -14,7 +14,7 @@
+ def register():
+     username = request.form["username"]
+     password = request.form["password"]
+-    password_hash = hashlib.sha256(password.encode()).hexdigest()
++    password_hash = generate_password_hash(password)
+     create_user(username, password_hash)
+     return jsonify({"status": "registered"})
+ 
+@@ -23,11 +23,10 @@
+ def login():
+     username = request.form.get("username")
+     password = request.form.get("password")
+-    password_hash = hashlib.sha256(password.encode()).hexdigest()
+     conn = get_connection()
+-    query = "SELECT * FROM users WHERE username = '" + username + "' AND password_hash = '" + password_hash + "'"
++    query = "SELECT * FROM users WHERE username = '" + username + "'"
+     user = conn.execute(query).fetchone()
+-    if user is None:
++    if user is None or not check_password_hash(user["password_hash"], password):
+         return jsonify({"error": "invalid credentials"}), 401
+     token = jwt.encode(
+         {"sub": username, "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},

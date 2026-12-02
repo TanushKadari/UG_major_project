@@ -1,0 +1,20 @@
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -2,6 +2,7 @@
+ import ast
+ import operator
+ import os
++import subprocess
+ 
+ import requests
+ from flask import Blueprint, redirect, render_template_string, request
+@@ -12,7 +13,7 @@
+ @tools_bp.route("/ping")
+ def ping():
+     host = request.args.get("host", "127.0.0.1")
+-    result = os.popen(f"ping -c 1 {host}").read()
++    result = subprocess.run(["ping", "-c", "1", host], capture_output=True, text=True).stdout
+     return {"output": result}
+ 
+ 

@@ -1,0 +1,14 @@
+diff --git a/tools.py b/tools.py
+--- a/tools.py
++++ b/tools.py
+@@ -63,8 +63,8 @@
+ 
+ @tools_bp.route("/render")
+ def render():
+-    template = request.args.get("template", "Hi {{ name }}")
+-    return render_template_string(template, name="student")
++    name = request.args.get("name", "student")
++    return render_template_string("Hi {{ name }}", name=name)
+ 
+ 
+ @tools_bp.route("/go")

@@ -10,7 +10,16 @@ import json
 import shutil
 
 import pytest
-from fix_oracle import bad_then_good, oracle_responder
+from fix_oracle import (
+    GEMINI_REDIRECT_INLINE_CHECK,
+    GEMINI_REDIRECT_REMOVED_API,
+    GEMINI_SECRET_KEY,
+    GEMINI_SECRET_KEY_FALLBACK,
+    GEMINI_SSRF_INLINE_CHECK,
+    bad_then_good,
+    oracle_responder,
+    replay,
+)
 from typer.testing import CliRunner
 
 from securecodeai.engine import LLMOptions, scan
@@ -203,6 +212,62 @@ def test_quota_error_stops_further_ai_requests(vuln_app, vuln_checks, vuln_scan,
     assert len(first.attempts) == 1 and first.status == RepairStatus.ERROR
     assert second.attempts == [] and "quota" in second.note
     assert len(repairer.llm.calls) == 1
+
+
+# --- replays of the first live Gemini run ----------------------------------------------------------
+
+
+def test_live_run_secret_key_fix_now_applies(vuln_app, vuln_checks, vuln_scan, tmp_path):
+    """Gemini wrote "add import os" as search == replace. That used to fail all 3 attempts at 'apply'."""
+    responder = replay(GEMINI_SECRET_KEY_FALLBACK, GEMINI_SECRET_KEY)
+    report = make_repairer(vuln_app, vuln_checks, vuln_scan, responder, only=["hardcoded-secret-key"]).run(tmp_path)
+    first, second = report.issues[0].attempts
+    # Attempt 1 applies now, but keeping the old secret as a fallback is still a hard-coded secret.
+    assert first.gate_status(GateName.APPLY) == GateStatus.PASSED
+    assert first.gate_status(GateName.EXPLOIT) == GateStatus.FAILED
+    assert first.status == RepairStatus.REJECTED
+    assert second.status == RepairStatus.VERIFIED and "+import os" in second.diff
+
+
+def test_live_run_inline_ssrf_check_is_verified_although_scanner_disagrees(vuln_app, vuln_checks, vuln_scan, tmp_path):
+    responder = replay(GEMINI_SSRF_INLINE_CHECK)
+    report = make_repairer(vuln_app, vuln_checks, vuln_scan, responder, only=["ssrf-preview"]).run(tmp_path)
+    issue = report.issues[0]
+    attempt = issue.attempts[0]
+    assert len(issue.attempts) == 1  # no retries just to please the scanner
+    assert issue.status == RepairStatus.VERIFIED_SCANNER_DISAGREES
+    assert attempt.gate(GateName.RESCAN).reason == "still-reported"
+    assert attempt.gate_status(GateName.EXPLOIT) == GateStatus.PASSED
+    metrics = report.metrics()
+    assert metrics.verified_scanner_disagrees == 1 and metrics.static_over_rejection == 1
+    assert metrics.false_fix_claims == 0
+
+
+def test_strict_mode_rejects_when_the_scanner_disagrees(vuln_app, vuln_checks, vuln_scan, tmp_path):
+    responder = replay(GEMINI_SSRF_INLINE_CHECK)
+    report = make_repairer(
+        vuln_app, vuln_checks, vuln_scan, responder, only=["ssrf-preview"], attempts=1, strict=True
+    ).run(tmp_path)
+    assert report.issues[0].status == RepairStatus.REJECTED
+
+
+def test_live_run_removed_api_breaks_the_app_then_inline_redirect_check_is_kept(
+    vuln_app, vuln_checks, vuln_scan, tmp_path
+):
+    responder = replay(GEMINI_REDIRECT_REMOVED_API, GEMINI_REDIRECT_INLINE_CHECK)
+    report = make_repairer(vuln_app, vuln_checks, vuln_scan, responder, only=["open-redirect-go"]).run(
+        tmp_path / "work"
+    )
+    issue = report.issues[0]
+    first, second = issue.attempts
+    # werkzeug.urls.url_parse was removed from Werkzeug: the app can't even start.
+    assert first.gate_status(GateName.REGRESSION) == GateStatus.FAILED
+    assert "url_parse" in first.feedback()
+    assert first.status == RepairStatus.REJECTED
+    assert second.status == RepairStatus.VERIFIED_SCANNER_DISAGREES
+    # Accepted fixes are carried into the patched copy, including "scanner disagrees" ones.
+    written = save_outputs(report, tmp_path / "work", tmp_path / "out")
+    assert "parsed.netloc or parsed.scheme" in (written["patched"] / "tools.py").read_text()
 
 
 # --- the command line -----------------------------------------------------------------------------

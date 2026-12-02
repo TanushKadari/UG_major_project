@@ -1,0 +1,26 @@
+diff --git a/files.py b/files.py
+--- a/files.py
++++ b/files.py
+@@ -3,7 +3,8 @@
+ import os
+ 
+ import yaml
+-from flask import Blueprint, jsonify, request
++from flask import Blueprint, jsonify, request, send_from_directory
++from werkzeug.utils import secure_filename
+ 
+ from db import get_note
+ 
+@@ -13,10 +14,8 @@
+ 
+ @files_bp.route("/download")
+ def download():
+-    filename = request.args.get("name")
+-    path = os.path.join(UPLOAD_DIR, filename)
+-    with open(path, "rb") as f:
+-        return f.read()
++    filename = secure_filename(request.args.get("name", ""))
++    return send_from_directory(UPLOAD_DIR, filename)
+ 
+ 
+ @files_bp.route("/import-session", methods=["POST"])

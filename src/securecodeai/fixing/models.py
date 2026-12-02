@@ -44,6 +44,9 @@ class GateResult(BaseModel):
     status: GateStatus
     summary: str
     details: list[str] = Field(default_factory=list)
+    reason: str | None = Field(
+        default=None, description='Machine-readable failure reason, e.g. "still-reported" or "new-issues" (rescan)'
+    )
 
     @property
     def passed(self) -> bool:
@@ -57,13 +60,16 @@ class GateResult(BaseModel):
 class RepairStatus(str, Enum):
     VERIFIED = "verified"  # the attack worked before and is blocked now; all other gates passed
     VERIFIED_STATIC = "verified-static"  # no attack available; scanners confirm it's gone, nothing broke
+    # The attack is proven blocked, nothing broke and nothing cheats, but a scanner still reports the
+    # issue (typically an inline check that taint analysis can't recognise). Not used with --strict.
+    VERIFIED_SCANNER_DISAGREES = "verified-scanner-disagrees"
     UNVERIFIED = "unverified"  # applied cleanly, but nothing independent could confirm it
     REJECTED = "rejected"  # a gate failed
     ERROR = "error"  # no usable fix was produced (AI error, no edits, ...)
     FIXED_EARLIER = "fixed-earlier"  # an earlier fix in this run already removed it (cumulative mode)
 
 
-ACCEPTED = (RepairStatus.VERIFIED, RepairStatus.VERIFIED_STATIC)
+ACCEPTED = (RepairStatus.VERIFIED, RepairStatus.VERIFIED_SCANNER_DISAGREES, RepairStatus.VERIFIED_STATIC)
 
 
 class Edit(BaseModel):
@@ -99,7 +105,7 @@ class Attempt(BaseModel):
         for gate in self.gates:
             if gate.failed:
                 lines.append(f"- {gate.gate.value} check failed: {gate.summary}")
-                lines.extend(f"    {d}" for d in gate.details[:6])
+                lines.extend(f"    {d}" for d in gate.details[:12])
         return "\n".join(lines)
 
 
@@ -140,13 +146,16 @@ class RepairMetrics(BaseModel):
 
     issues: int
     verified: int
+    verified_scanner_disagrees: int = Field(description="Attack blocked, but a scanner still reports it")
     verified_static: int
     unverified: int
     fixed_earlier: int
     failed: int
     attempts: int
     claimed_fixed: int = Field(description="Attempts where the fixer said 'fixed'")
-    false_fix_claims: int = Field(description="...and a gate then showed it was not")
+    false_fix_claims: int = Field(
+        description="...and the attempt was rejected (scanner-only disagreements don't count: the attack was blocked)"
+    )
     static_gap: int = Field(description="Attempts the scanners accepted but the attack still worked")
     static_over_rejection: int = Field(description="Attempts the attack check accepted but the scanners still flagged")
     cheating: int = Field(description="Attempts that failed the honesty gate")
@@ -181,6 +190,7 @@ class RepairReport(BaseModel):
         return RepairMetrics(
             issues=len(self.issues),
             verified=sum(i.status == RepairStatus.VERIFIED for i in self.issues),
+            verified_scanner_disagrees=sum(i.status == RepairStatus.VERIFIED_SCANNER_DISAGREES for i in self.issues),
             verified_static=sum(i.status == RepairStatus.VERIFIED_STATIC for i in self.issues),
             unverified=sum(i.status == RepairStatus.UNVERIFIED for i in self.issues),
             fixed_earlier=sum(i.status == RepairStatus.FIXED_EARLIER for i in self.issues),
