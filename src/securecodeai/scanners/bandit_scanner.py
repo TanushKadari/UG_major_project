@@ -25,6 +25,11 @@ class BanditScanner(Scanner):
     name = "bandit"
     description = "Python AST security linter"
 
+    def __init__(self, ignore_suppressions: bool = False) -> None:
+        super().__init__()
+        # When verifying a fix we ignore "# nosec" comments, so a fix can't pass by hiding the issue.
+        self.ignore_suppressions = ignore_suppressions
+
     def is_available(self) -> bool:
         return importlib.util.find_spec("bandit") is not None
 
@@ -39,6 +44,8 @@ class BanditScanner(Scanner):
     def scan(self, target: Path) -> list[Finding]:
         exclude = ",".join(f"*/{d}/*" for d in DEFAULT_EXCLUDES)
         cmd = [sys.executable, "-m", "bandit", "-r", str(target), "-f", "json", "-q", "-x", exclude]
+        if self.ignore_suppressions:
+            cmd.append("--ignore-nosec")
         proc = run_command(cmd)
         # Bandit exits with 1 when it finds issues; that is not a failure.
         data = parse_json_output(proc.stdout, self.name, proc.stderr)

@@ -33,8 +33,11 @@ class SemgrepScanner(Scanner):
     name = "semgrep"
     description = "Pattern and taint rules (SecureCodeAI custom rule set)"
 
-    def __init__(self, extra_configs: list[str] | None = None, use_builtin: bool = True) -> None:
+    def __init__(
+        self, extra_configs: list[str] | None = None, use_builtin: bool = True, ignore_suppressions: bool = False
+    ) -> None:
         super().__init__()
+        self.ignore_suppressions = ignore_suppressions  # ignore "# nosemgrep" comments (used when verifying fixes)
         self.configs: list[str] = []
         if use_builtin:
             self.configs.append(str(builtin_rules_dir()))
@@ -66,6 +69,8 @@ class SemgrepScanner(Scanner):
             exe, "scan", "--json", "--metrics=off", "--disable-version-check", "--quiet",
             "--no-git-ignore",
         ]  # fmt: skip
+        if self.ignore_suppressions:
+            cmd.append("--disable-nosem")
         for config in self.configs:
             cmd += ["--config", config]
         for excluded in DEFAULT_EXCLUDES:

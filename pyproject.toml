@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "securecodeai"
-version = "0.2.1"
+version = "0.3.0"
 description = "Detect, explain, fix and independently verify security vulnerabilities in AI-generated code."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,7 +24,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.4"]
+# What the practice app needs to run its attack and feature checks outside Docker
+# (`--sandbox local`, used by our own tests and CI).
+sandbox = ["flask>=3.0", "pyjwt>=2.8", "pyyaml>=6.0"]
+dev = ["pytest>=8.0", "ruff>=0.4", "flask>=3.0", "pyjwt>=2.8", "pyyaml>=6.0"]
 
 [project.scripts]
 securecodeai = "securecodeai.cli:app"
@@ -36,6 +39,8 @@ packages = ["src/securecodeai"]
 testpaths = ["tests"]
 markers = [
     "network: test needs internet access to PyPI (skipped with SCAI_OFFLINE=1)",
+    "docker: test needs Docker and the sandbox image (skipped otherwise)",
+    "slow: end-to-end test that takes a minute or more",
 ]
 
 [tool.ruff]

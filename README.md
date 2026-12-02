@@ -2,8 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 2 (AI reviewer) complete.** Fix generation and verification gates come
-> next. See [Roadmap](#roadmap).
+> Status: **Phase 3 (fix + verify) complete.** The benchmark comes next. See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -135,6 +134,45 @@ These are labels, not probabilities, on purpose. Calibrated probabilities need l
 which the Phase 4 benchmark produces; each issue's `signals` (in the JSON report) are the
 features Phase 5 will learn from.
 
+## Fixing and verifying (Phase 3)
+
+`securecodeai fix` takes each issue, asks the AI for a small fix, and then **checks the fix
+instead of trusting it**. Your folder is never changed: the results go to `scai-fixes/`.
+
+```bash
+# One-time: build the sandbox image (needs Docker), then prove it is sealed
+securecodeai sandbox build
+securecodeai sandbox check
+
+# Fix the practice app (uses tests/fixtures/vuln_flask_app_checks automatically)
+securecodeai fix tests/fixtures/vuln_flask_app --offline
+
+# Also let the AI look for issues the scanners can't see (e.g. the IDOR), and show every attempt
+securecodeai fix tests/fixtures/vuln_flask_app --offline --llm-detect --details
+
+# Just one issue, and fix each issue from the original code (cleaner numbers for experiments)
+securecodeai fix tests/fixtures/vuln_flask_app --issue sqli-helper-fstring --independent
+```
+
+Every attempt goes through five gates:
+
+| Gate | Question it answers |
+|---|---|
+| **apply** | Do the edits apply, and does the code still compile? |
+| **honest** | No `# nosec`/`# nosemgrep`, no deleted routes or functions, no do-nothing "sanitizer", no test-detection tricks, no scanner-config edits? |
+| **rescan** | Do Bandit and Semgrep (ignoring suppression comments) no longer report it, with nothing new? |
+| **exploit** | Did the real attack work before, and is it blocked now? Does no other blocked attack start working? |
+| **regression** | Does every feature check that passed before still pass? |
+
+If a gate fails, the AI gets the reason and tries again (3 attempts by default). Results:
+**verified** (the attack is proven blocked), **verified (scanners only)** (no attack check for that
+kind of issue), **unverified** (nothing could confirm it: saved under `review/`, never applied),
+**not fixed**. Attacks and fixes run in a Docker container with no network, a read-only app
+folder, no root and no privileges (`securecodeai sandbox check` proves each of these).
+
+Output in `scai-fixes/`: `report.json` (every attempt, gate and metric), `patches/` (one patch per
+verified fix), `patched/` (a copy with all verified fixes applied) and `all-fixes.patch`.
+
 ## How it works
 
 ```
@@ -155,6 +193,9 @@ target ──► Bandit ───────────┐
 * **`triage.py`** asks the AI whether each scanner finding is real.
 * **`correlation.py`** assigns evidence levels and records the signals behind them.
 * **`groundtruth.py`** scores a scan against a list of known issues. Phase 4's benchmark builds on it.
+* **`fixing/`** (Phase 3) proposes fixes (`generator.py`), applies them to a copy (`edits.py`),
+  runs attacks in the sandbox (`sandbox.py`), checks them with five gates (`gates.py`) and
+  loops with feedback (`pipeline.py`).
 
 ## Project layout
 
@@ -168,18 +209,22 @@ src/securecodeai/
   correlation.py     evidence levels + signals
   groundtruth.py     recall / precision against expected issues
   report.py          terminal output
-  cli.py             `securecodeai` command (scan, tools, llm check)
+  cli.py             `securecodeai` command (scan, fix, tools, llm check, sandbox)
   requirements.py    requirements*.txt parsing
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
   llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
+  fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
-  data/              popular package names for typosquat detection
+  data/              popular package names; sandbox/ = Dockerfile + isolation probe
 tests/
   fixtures/vuln_flask_app/   planted vulnerabilities + expected.json (ground truth)
   fixtures/safe_flask_app/   same app written safely (false-positive check)
+  fixtures/vuln_flask_app_checks/  one attack per planted bug + "still works" checks
+  fix_oracle.py              scripted textbook fixes (and bad fixes) for offline Phase 3 tests
   rules/                     Semgrep rule tests ("ruleid" / "ok" annotations)
 docs/design-notes.md         Phase 1 decisions and gotchas
 docs/phase2-notes.md         Phase 2 decisions: AI reviewer, triage, evidence levels
+docs/phase3-notes.md         Phase 3 decisions: gates, sandbox, attack checks, metrics
 .env.example                 template for your local .env (API key, model)
 ```
 
@@ -188,6 +233,8 @@ docs/phase2-notes.md         Phase 2 decisions: AI reviewer, triage, evidence le
 ```bash
 pytest                       # all tests; no API key or internet needed (the AI is simulated)
 SCAI_OFFLINE=1 pytest        # also skip the PyPI tests
+pytest -m "not slow"         # skip the two-minute end-to-end fix run
+pytest -m docker             # sandbox tests (after `securecodeai sandbox build`)
 semgrep --test --config src/securecodeai/rules/semgrep tests/rules   # rule tests only
 ruff check src tests && ruff format src tests
 ```
@@ -210,6 +257,11 @@ ruff check src tests && ruff format src tests
 * **Validation guards are invisible to taint analysis.** We treat helpers named `safe_*`,
   `validated_*` or `allowed_*` as sanitizers. An empty function with such a name would also
   pass. That is exactly the kind of "fake fix" the Phase 3 exploit gate must catch.
+* **Attack checks are written per app.** The exploit gate is only as good as the checks in the
+  `*_checks` folder. Projects without checks get scanner-only verification at best. Phase 4
+  brings checks for the benchmark scenarios.
+* **The sandbox runs modern library versions,** not the app's pinned ones, so the attack checks
+  test the code's logic. Dependency fixes are verified by re-scanning instead.
 * **The fixture numbers are not results.** The rules were written alongside the fixtures, so
   the near-perfect recall there is a sanity check only. Real measurements come from BaxBench
   and other held-out code in Phase 4.
@@ -220,12 +272,13 @@ ruff check src tests && ruff format src tests
 |---|---|---|
 | 1 | Scanner layer: Bandit, Semgrep rules, pip-audit, package checker, grouping, CLI | done |
 | 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
-| 3 | Docker sandbox, fix generator, verification gates | next |
-| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | |
+| 3 | Docker sandbox, fix generator, verification gates | done |
+| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | next |
 | 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
 | 6 | API / dashboard / GitHub Action, report | |
 
 ## Safety
 
 The fixtures contain deliberately vulnerable code. Never run or deploy them outside a
-sandbox. From Phase 3 on, generated apps and exploits run only in network-isolated containers.
+sandbox. `securecodeai fix` runs code and attacks only in a network-isolated container unless
+you explicitly pass `--sandbox local`, which is for our own tests on our own fixtures.

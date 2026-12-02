@@ -1,7 +1,9 @@
-"""Command-line interface: `securecodeai scan <path>` and `securecodeai llm check`."""
+"""Command-line interface: `securecodeai scan`, `securecodeai fix`, `securecodeai llm check`, `securecodeai sandbox`."""
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from enum import Enum
 from pathlib import Path
 
@@ -12,12 +14,15 @@ from rich.table import Table
 from securecodeai import __version__
 from securecodeai.engine import DEFAULT_TOOLS, LLMOptions, build_scanners
 from securecodeai.engine import scan as run_scan
+from securecodeai.fixing.output import render_repair, save_outputs
+from securecodeai.fixing.pipeline import Repairer, RepairOptions
+from securecodeai.fixing.sandbox import DEFAULT_IMAGE, DockerSandbox, LocalSandbox, Sandbox, build_image
 from securecodeai.groundtruth import GroundTruth, evaluate
 from securecodeai.llm.client import LLMError
 from securecodeai.llm.prompts import PING_SYSTEM, PING_USER
 from securecodeai.llm.schemas import PingResponse
 from securecodeai.llm.settings import LLMSettings, build_client
-from securecodeai.models import Severity, ToolStatus
+from securecodeai.models import ScanResult, Severity, ToolStatus
 from securecodeai.report import render, render_evaluation
 
 app = typer.Typer(
@@ -27,6 +32,8 @@ app = typer.Typer(
 )
 llm_app = typer.Typer(no_args_is_help=True, help="Set up and test the AI reviewer.")
 app.add_typer(llm_app, name="llm")
+sandbox_app = typer.Typer(no_args_is_help=True, help="Set up the Docker sandbox that runs attacks safely.")
+app.add_typer(sandbox_app, name="sandbox")
 console = Console()
 
 
@@ -34,6 +41,12 @@ class LLMMode(str, Enum):
     both = "both"
     detect = "detect"
     triage = "triage"
+
+
+class SandboxKind(str, Enum):
+    docker = "docker"
+    local = "local"
+    none = "none"
 
 
 def _llm_options(mode: LLMMode, model: str | None, provider: str | None, no_cache: bool) -> LLMOptions:
@@ -189,6 +202,160 @@ def _suggested_models(models: list[str]) -> list[str]:
     skip = ("image", "tts", "audio", "live", "embedding", "robotics", "transcribe", "omni", "veo", "imagen")
     text_models = [m for m in models if not any(s in m for s in skip)]
     return sorted(text_models, key=lambda m: ("flash" not in m, "preview" in m, m)) or models
+
+
+@app.command()
+def fix(
+    path: Path = typer.Argument(..., exists=True, file_okay=False, resolve_path=True, help="Project folder to fix."),
+    checks: Path | None = typer.Option(
+        None, "--checks", help="Folder of attack + feature checks. Default: <folder>_checks next to it, if present."
+    ),
+    expected: Path | None = typer.Option(
+        None, "--expected", help="Ground-truth JSON that names each issue. Default: <folder>/expected.json, if present."
+    ),
+    from_scan: Path | None = typer.Option(
+        None, "--from-scan", exists=True, help="Fix the issues in a saved `scan --json` report instead of scanning."
+    ),
+    llm_detect: bool = typer.Option(
+        False, "--llm-detect", help="Let the AI reviewer look for issues too (finds e.g. missing ownership checks)."
+    ),
+    issue: list[str] = typer.Option([], "--issue", "-i", help="Only fix this issue id. Repeatable."),
+    min_severity: Severity = typer.Option(Severity.MEDIUM, "--min-severity", help="Skip issues below this."),
+    attempts: int = typer.Option(3, "--attempts", min=1, max=10, help="Tries per issue before giving up."),
+    sandbox: SandboxKind = typer.Option(
+        SandboxKind.docker, "--sandbox", help="docker (isolated), local (NOT isolated, own code only) or none."
+    ),
+    image: str = typer.Option(DEFAULT_IMAGE, "--image", help="Docker image for the sandbox."),
+    independent: bool = typer.Option(
+        False, "--independent", help="Fix every issue starting from the original code (for experiments)."
+    ),
+    offline: bool = typer.Option(False, "--offline", help="Skip anything that needs the internet (dependency issues)."),
+    out: Path = typer.Option(Path("scai-fixes"), "--out", "-o", help="Where to save the report and patches."),
+    details: bool = typer.Option(False, "--details", "-d", help="Show every attempt, gate and diff."),
+    llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
+    llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    no_llm_cache: bool = typer.Option(False, "--no-llm-cache", help="Ask the AI again instead of reusing answers."),
+) -> None:
+    """Fix the issues in a project and verify every fix. Your folder is never changed."""
+    from securecodeai.groundtruth import GroundTruth
+
+    if checks is None and (path.parent / f"{path.name}_checks").is_dir():
+        checks = path.parent / f"{path.name}_checks"
+        console.print(f"[dim]Using checks from {checks}[/dim]")
+    if expected is None and (path / "expected.json").is_file():
+        expected = path / "expected.json"
+        console.print(f"[dim]Using issue names from {expected}[/dim]")
+    if checks is not None and not checks.is_dir():
+        console.print(f"[red]--checks folder not found: {checks}[/red]")
+        raise typer.Exit(2)
+
+    box: Sandbox | None = None
+    if sandbox == SandboxKind.docker and checks is not None:
+        box = DockerSandbox(image=image)
+    elif sandbox == SandboxKind.local and checks is not None:
+        console.print(
+            "[bold yellow]Warning:[/bold yellow] --sandbox local runs the code and the attacks directly on this "
+            "computer with no isolation. Only use it on code you trust (like the practice app)."
+        )
+        box = LocalSandbox()
+    if box is not None:
+        reason = box.unavailable_reason()
+        if reason:
+            console.print(f"[red]The {box.name} sandbox is not ready:[/red] {reason}")
+            console.print("Fix that, or run with --sandbox none to verify with the scanners only.")
+            raise typer.Exit(2)
+    elif checks is None:
+        console.print("[yellow]No checks folder: fixes can only be verified by re-scanning.[/yellow]")
+
+    settings = LLMSettings.from_env(model=llm_model, provider=llm_provider)
+    if no_llm_cache:
+        settings.cache_dir = None
+    client, reason = build_client(settings)
+    if client is None:
+        console.print(f"[yellow]No AI model:[/yellow] {reason}. Only dependency issues can be fixed.")
+
+    if from_scan:
+        result = ScanResult.model_validate_json(from_scan.read_text(encoding="utf-8"))
+    else:
+        llm_options = None
+        if llm_detect and client is not None:
+            llm_options = LLMOptions(client=client, detect=True, triage=False, max_chars=settings.max_chars)
+        with console.status("Scanning for issues...", spinner="dots"):
+            result = run_scan(path, DEFAULT_TOOLS, offline=offline, llm=llm_options)
+
+    repairer = Repairer(
+        path,
+        result,
+        client,
+        sandbox=box,
+        checks_dir=checks,
+        truth=GroundTruth.load(expected) if expected else None,
+        options=RepairOptions(
+            attempts=attempts, min_severity=min_severity, only=issue, independent=independent, offline=offline
+        ),
+        progress=lambda message: console.print(f"[dim]{message}[/dim]"),
+        max_chars=settings.max_chars,
+    )
+    if not repairer.select():
+        console.print("[green]Nothing to fix at or above the selected severity.[/green]")
+        return
+
+    workdir = Path(tempfile.mkdtemp(prefix="scai-fix-"))
+    try:
+        report = repairer.run(workdir)
+        render_repair(report, console, details=details)
+        written = save_outputs(report, workdir, out)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    console.print()
+    console.print(f"Report: {written['report']}")
+    if "patched" in written:
+        console.print(f"Fully patched copy (verified fixes only): {written['patched']}")
+        console.print(f"All verified fixes as one patch: {written['combined']}")
+    if "review" in written:
+        console.print(f"[yellow]Fixes that could not be verified (review by hand): {written['review']}[/yellow]")
+    console.print("[dim]Your original folder was not changed.[/dim]")
+
+
+@sandbox_app.command("build")
+def sandbox_build(image: str = typer.Option(DEFAULT_IMAGE, "--image", help="Name for the image.")) -> None:
+    """Build the Docker image the sandbox uses (needs internet; do this once)."""
+    console.print(f"Building {image} (this downloads about 150 MB the first time)...")
+    proc = build_image(image)
+    if proc.returncode != 0:
+        console.print("[red]Build failed.[/red] Is Docker installed and running? Try:  docker run hello-world")
+        raise typer.Exit(1)
+    console.print("[green]Done.[/green] Check it with:  securecodeai sandbox check")
+
+
+@sandbox_app.command("check")
+def sandbox_check(image: str = typer.Option(DEFAULT_IMAGE, "--image", help="Image to test.")) -> None:
+    """Prove the sandbox is sealed: no network, read-only app, not root."""
+    from securecodeai.fixing.sandbox import SANDBOX_DIR
+
+    box = DockerSandbox(image=image)
+    reason = box.unavailable_reason()
+    if reason:
+        console.print(f"[red]Not ready:[/red] {reason}")
+        raise typer.Exit(1)
+    probe = SANDBOX_DIR / "probe"
+    with console.status("Starting a sandbox container..."):
+        run = box.run_checks(probe / "app", probe / "checks")
+    if not run.ok:
+        console.print(f"[red]The sandbox could not run the probe:[/red] {run.error}")
+        raise typer.Exit(1)
+    table = Table(show_edge=False)
+    table.add_column("Check")
+    table.add_column("Result")
+    for name, outcome in sorted(run.outcomes.items()):
+        label = name.removeprefix("test_").replace("_", " ")
+        table.add_row(label, "[green]ok[/green]" if outcome.passed else f"[red]FAILED[/red] {outcome.message}")
+    console.print(table)
+    if all(o.passed for o in run.outcomes.values()):
+        console.print(f"[green]The sandbox is sealed[/green] ({run.duration_s:.1f}s per run).")
+    else:
+        raise typer.Exit(1)
 
 
 @app.command()

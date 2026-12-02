@@ -110,7 +110,8 @@ class Evaluation(BaseModel):
         return len(kept) / reported if reported else 0.0
 
 
-def _matches(expected: ExpectedIssue, group: FindingGroup, window: int) -> bool:
+def issue_matches(expected: ExpectedIssue, group: FindingGroup, window: int = 2) -> bool:
+    """Does a reported issue group correspond to this expected issue? (rule in the module docstring)"""
     if group.location.file != expected.file:
         return False
     if cwe_cluster(group.cwe) != cwe_cluster(expected.cwe):
@@ -152,7 +153,7 @@ def evaluate(
     matches: list[Match] = []
     missed: list[ExpectedIssue] = []
     for item in considered:
-        hit = next((g for g in groups if g.group_id not in used and _matches(item, g, line_window)), None)
+        hit = next((g for g in groups if g.group_id not in used and issue_matches(item, g, line_window)), None)
         if hit is None:
             missed.append(item)
             continue
