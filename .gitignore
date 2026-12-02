@@ -11,3 +11,4 @@ dist/
 *.json.out
 report.json
 .env
+.scai_cache/

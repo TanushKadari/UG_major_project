@@ -1,7 +1,8 @@
-"""Command-line interface: `securecodeai scan <path>`."""
+"""Command-line interface: `securecodeai scan <path>` and `securecodeai llm check`."""
 
 from __future__ import annotations
 
+from enum import Enum
 from pathlib import Path
 
 import typer
@@ -9,9 +10,13 @@ from rich.console import Console
 from rich.table import Table
 
 from securecodeai import __version__
-from securecodeai.engine import DEFAULT_TOOLS, build_scanners
+from securecodeai.engine import DEFAULT_TOOLS, LLMOptions, build_scanners
 from securecodeai.engine import scan as run_scan
 from securecodeai.groundtruth import GroundTruth, evaluate
+from securecodeai.llm.client import LLMError
+from securecodeai.llm.prompts import PING_SYSTEM, PING_USER
+from securecodeai.llm.schemas import PingResponse
+from securecodeai.llm.settings import LLMSettings, build_client
 from securecodeai.models import Severity, ToolStatus
 from securecodeai.report import render, render_evaluation
 
@@ -20,7 +25,29 @@ app = typer.Typer(
     no_args_is_help=True,
     help="SecureCodeAI: detect, explain, fix and verify vulnerabilities in AI-generated code.",
 )
+llm_app = typer.Typer(no_args_is_help=True, help="Set up and test the AI reviewer.")
+app.add_typer(llm_app, name="llm")
 console = Console()
+
+
+class LLMMode(str, Enum):
+    both = "both"
+    detect = "detect"
+    triage = "triage"
+
+
+def _llm_options(mode: LLMMode, model: str | None, provider: str | None, no_cache: bool) -> LLMOptions:
+    settings = LLMSettings.from_env(model=model, provider=provider)
+    if no_cache:
+        settings.cache_dir = None
+    client, reason = build_client(settings)
+    return LLMOptions(
+        client=client,
+        unavailable=reason,
+        detect=mode in (LLMMode.both, LLMMode.detect),
+        triage=mode in (LLMMode.both, LLMMode.triage),
+        max_chars=settings.max_chars,
+    )
 
 
 @app.command()
@@ -40,12 +67,20 @@ def scan(
     expected: Path | None = typer.Option(
         None, "--expected", exists=True, help="Ground-truth JSON: also print recall/precision."
     ),
+    llm: bool = typer.Option(False, "--llm", help="Also use the AI reviewer (needs GEMINI_API_KEY in .env)."),
+    llm_mode: LLMMode = typer.Option(
+        LLMMode.both, "--llm-mode", help="detect: AI finds issues; triage: AI judges scanner issues; both."
+    ),
+    llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
+    llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    no_llm_cache: bool = typer.Option(False, "--no-llm-cache", help="Ask the AI again instead of reusing answers."),
 ) -> None:
     """Scan a project and report security issues."""
     tool_list = [t.strip() for t in tools.split(",") if t.strip()]
+    llm_options = _llm_options(llm_mode, llm_model, llm_provider, no_llm_cache) if llm else None
     try:
-        with console.status("Scanning...", spinner="dots"):
-            result = run_scan(path, tool_list, offline=offline, semgrep_configs=semgrep_config)
+        with console.status("Scanning..." + (" (the AI review can take a minute)" if llm else ""), spinner="dots"):
+            result = run_scan(path, tool_list, offline=offline, semgrep_configs=semgrep_config, llm=llm_options)
     except ValueError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(2) from exc
@@ -68,7 +103,7 @@ def scan(
 
 @app.command("tools")
 def list_tools() -> None:
-    """Show which scanners are installed."""
+    """Show which scanners are installed, and whether the AI reviewer is configured."""
     table = Table(show_edge=False)
     table.add_column("Name (--tools)")
     table.add_column("Description")
@@ -84,7 +119,64 @@ def list_tools() -> None:
             (scanner.version() or "") if available else "",
             "yes" if scanner.requires_network else "no",
         )
+    settings = LLMSettings.from_env()
+    client, reason = build_client(settings)
+    table.add_row(
+        "llm (--llm)",
+        "AI security review and triage",
+        "[green]configured[/green]" if client else f"[yellow]not configured[/yellow]: {reason}",
+        client.label if client else "",
+        "no" if settings.provider == "ollama" else "yes",
+    )
     console.print(table)
+
+
+@llm_app.command("check")
+def llm_check(
+    model: str | None = typer.Option(None, "--model", help="Test this model instead of SCAI_LLM_MODEL."),
+    provider: str | None = typer.Option(None, "--provider", help="gemini or ollama."),
+) -> None:
+    """Check that your API key works, list available models, and send one tiny test request."""
+    settings = LLMSettings.from_env(model=model, provider=provider)
+    settings.cache_dir = None  # always a live request
+    console.print(f"Provider: [bold]{settings.provider}[/bold]")
+    console.print(f"Model:    [bold]{settings.resolved_model}[/bold]")
+    if settings.provider == "gemini":
+        masked = f"...{settings.api_key[-4:]}" if settings.api_key else "[red]missing[/red]"
+        console.print(f"API key:  {masked}")
+
+    client, reason = build_client(settings)
+    if client is None:
+        console.print(f"[red]Not configured:[/red] {reason}")
+        raise typer.Exit(1)
+
+    try:
+        models = client.list_models()
+    except (LLMError, NotImplementedError) as exc:
+        models = []
+        console.print(f"[yellow]Could not list models:[/yellow] {exc}")
+    if models:
+        shown = _suggested_models(models)
+        console.print(f"Models available to you ({len(models)} total), e.g.: " + ", ".join(shown[:10]))
+
+    with console.status("Sending a test request..."):
+        try:
+            reply = client.complete_json(PING_SYSTEM, PING_USER, PingResponse)
+        except LLMError as exc:
+            console.print(f"[red]Test request failed:[/red] {exc}")
+            if models:
+                console.print("Try one of the models above, e.g. add  SCAI_LLM_MODEL=<name>  to your .env file.")
+            raise typer.Exit(1) from exc
+    version = client.usage.model_version or settings.resolved_model
+    console.print(f"[green]Success.[/green] The model replied '{reply.status}' (version: {version}).")
+    console.print("You can now run:  securecodeai scan <folder> --llm")
+
+
+def _suggested_models(models: list[str]) -> list[str]:
+    """Text models first: skip image, audio, embedding and similar specialised models."""
+    skip = ("image", "tts", "audio", "live", "embedding", "robotics", "transcribe", "omni", "veo", "imagen")
+    text_models = [m for m in models if not any(s in m for s in skip)]
+    return sorted(text_models, key=lambda m: ("flash" not in m, "preview" in m, m)) or models
 
 
 @app.command()

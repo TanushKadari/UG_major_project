@@ -11,8 +11,6 @@ def get_connection():
 
 
 def get_user_by_name(username):
-    # The username arrives as a function parameter, so intraprocedural taint
-    # tracking cannot see that it came from the request. Pattern rules still can.
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute(f"SELECT * FROM users WHERE username = '{username}'")

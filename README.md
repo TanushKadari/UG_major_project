@@ -2,11 +2,12 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 1 (scanner layer) complete.** LLM review, fix generation and verification
-> gates come next. See [Roadmap](#roadmap).
+> Status: **Phase 2 (AI reviewer) complete.** Fix generation and verification gates come
+> next. See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
-`Finding` format, groups duplicate reports of the same issue, and explains each one:
+`Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
+each one, and explains it:
 
 | Detector | What it finds | Needs internet |
 |---|---|---|
@@ -14,18 +15,25 @@ SecureCodeAI runs several detectors over a project, converts their output into o
 | **Semgrep + SecureCodeAI rules** | 13 custom pattern and taint rules for Flask apps (SQLi, command injection, SSRF, SSTI, path traversal, XSS, JWT misuse, weak password hashing, ...) | no |
 | **pip-audit** | Known CVEs in pinned dependencies | yes |
 | **Package checker** | Hallucinated package names, typosquats, brand-new packages, non-existent versions | yes |
+| **AI reviewer** (`--llm`) | Bugs rules can't see (missing authorization / IDOR, logic flaws), plus a second opinion on every scanner finding | yes (Gemini) / no (Ollama) |
 
 ## Setup
 
-Requires Python 3.10+. On **Windows, use WSL2 (Ubuntu)**: Semgrep's native Windows support
-is limited, and Phase 3 needs Docker, which runs on WSL2 anyway.
+Requires Python 3.10+.
+
+**On Windows, use WSL2 (Ubuntu).** Windows Smart App Control blocks the unsigned compiled
+files inside several Python packages (pydantic, Semgrep, ...), and Phase 3 needs Docker,
+which runs on WSL2 anyway. In an administrator PowerShell: `wsl --install -d Ubuntu`, restart,
+then do everything below inside Ubuntu.
 
 ```bash
-git clone <your-repo-url> securecodeai && cd securecodeai
+git clone https://github.com/TanushKadari/UG_major_project.git && cd UG_major_project
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 securecodeai tools          # check every scanner is installed
 ```
+
+Every time you come back: `cd ~/UG_major_project && source .venv/bin/activate`.
 
 ## Usage
 
@@ -33,13 +41,16 @@ securecodeai tools          # check every scanner is installed
 # Scan a project (folder or single file)
 securecodeai scan path/to/project
 
-# Explanations and code for each issue
+# Explanations, fixes and code for each issue
 securecodeai scan path/to/project --details
+
+# Add the AI reviewer (see "AI review" below)
+securecodeai scan path/to/project --llm --details
 
 # Save everything as JSON (this is what later phases consume)
 securecodeai scan path/to/project -o report.json
 
-# Offline: skip pip-audit and the PyPI package checks
+# Offline: skip pip-audit, the PyPI package checks and cloud AI
 securecodeai scan path/to/project --offline
 
 # Use in CI: exit code 1 if anything is high or worse
@@ -59,52 +70,110 @@ securecodeai scan tests/fixtures/vuln_flask_app --details   # deliberately vulne
 securecodeai scan tests/fixtures/safe_flask_app             # same features, written safely
 ```
 
+## AI review (Phase 2)
+
+### One-time setup
+1. Get a Gemini API key at https://aistudio.google.com → **Get API key**.
+2. In the project folder: `cp .env.example .env`, open `.env` and put your key after
+   `GEMINI_API_KEY=`. `.env` is git-ignored. **Never commit a key or paste it anywhere.**
+3. Check it works:
+   ```bash
+   securecodeai llm check
+   ```
+   This lists the models your key can use and sends one tiny test request. If the default model
+   fails, pick one from the list and add `SCAI_LLM_MODEL=<name>` to `.env`.
+
+### Using it
+```bash
+securecodeai scan tests/fixtures/vuln_flask_app --llm --details
+securecodeai scan tests/fixtures/vuln_flask_app --llm --expected tests/fixtures/vuln_flask_app/expected.json
+```
+
+| Option | Meaning |
+|---|---|
+| `--llm` | Turn on the AI (both modes below) |
+| `--llm-mode detect` | AI reviews the code itself and reports issues (it doesn't see the scanners' results) |
+| `--llm-mode triage` | AI judges each scanner finding: real, false alarm, or uncertain |
+| `--llm-model NAME` | Use a different model for this run |
+| `--no-llm-cache` | Ask again instead of reusing stored answers |
+
+A scan with `--llm` makes about **two requests** (one review, one triage), so the free tier
+goes a long way. Answers are cached in `.scai_cache/llm/`: re-running the same scan costs
+nothing and gives identical results. Delete that folder or use `--no-llm-cache` for fresh answers.
+
+**Privacy:** `--llm` sends your code to Google. Don't use it on code you aren't allowed to share.
+On the free tier, Google may use prompts to improve its products. For private code, use a
+local model: install [Ollama](https://ollama.com), run `ollama pull qwen2.5-coder:7b`, and set
+`SCAI_LLM_PROVIDER=ollama` in `.env`.
+
+### Evidence levels
+Every issue gets an **Evidence** label showing how much independent support it has:
+
+| Level | Meaning |
+|---|---|
+| **confirmed** | A database fact: a known CVE, or a package that doesn't exist on PyPI |
+| **strong** | Two or more independent sources agree (two scanners, or a scanner plus the AI) |
+| **moderate** | One scanner, not contradicted |
+| **weak** | Only the AI says so: verify before trusting |
+| **disputed** | A scanner flagged it, but the AI judged it a false alarm. Still shown, never hidden. |
+
+These are labels, not probabilities, on purpose. Calibrated probabilities need labelled data,
+which the Phase 4 benchmark produces; each issue's `signals` (in the JSON report) are the
+features Phase 5 will learn from.
+
 ## How it works
 
 ```
 target ──► Bandit ───────────┐
        ├─► Semgrep (our rules)┤
-       ├─► pip-audit ─────────┼─► Finding[] ─► group_findings() ─► ScanResult ─► terminal / JSON
-       └─► package checker ───┘                (same file, nearby line,
-                                                related CWE = one issue)
+       ├─► pip-audit ─────────┼─► Finding[] ─► grouping ─► AI triage ─► correlation ─► ScanResult ─► terminal / JSON
+       ├─► package checker ───┤                (merge     (real or     (evidence
+       └─► AI reviewer ───────┘                 dupes)     not?)        levels)
 ```
 
-* **`models.py`** defines `Finding`, the contract between all modules. Every detector,
-  including the Phase 2 LLM reviewer, outputs `Finding`s.
-* **`scanners/`** has one wrapper per tool. Each implements `scan(target) -> list[Finding]`.
-  `Scanner.run()` handles timing and errors, so one broken tool never stops a scan.
-* **`rules/semgrep/`** holds our own Semgrep rules. They are part of the project's contribution.
-* **`grouping.py`** merges findings that describe the same issue (e.g. Bandit B608 and our
-  SQLi rule on the same line). Phase 2 replaces it with a proper correlation engine.
+* **`models.py`** defines `Finding`, the contract between all modules. Every detector outputs `Finding`s.
+* **`scanners/`** has one wrapper per detector, including `llm_reviewer.py`. `Scanner.run()`
+  handles timing and errors, so one broken tool never stops a scan.
+* **`llm/`** talks to Gemini or Ollama: prompts, JSON schemas, retries, caching, usage tracking.
+  The AI reviewer checks every finding against the real code and drops ones that point at files
+  or lines that don't exist.
+* **`grouping.py`** merges findings that describe the same issue.
+* **`triage.py`** asks the AI whether each scanner finding is real.
+* **`correlation.py`** assigns evidence levels and records the signals behind them.
 * **`groundtruth.py`** scores a scan against a list of known issues. Phase 4's benchmark builds on it.
 
 ## Project layout
 
 ```
 src/securecodeai/
-  models.py          Finding, ScanResult, ... (the shared schema)
+  models.py          Finding, FindingGroup, ScanResult, ... (the shared schema)
   cwe.py             CWE names, families, clusters
-  engine.py          runs scanners in parallel -> ScanResult
+  engine.py          runs the pipeline -> ScanResult
   grouping.py        merges duplicate findings across tools
+  triage.py          AI verdict on each scanner finding
+  correlation.py     evidence levels + signals
   groundtruth.py     recall / precision against expected issues
   report.py          terminal output
-  cli.py             `securecodeai` command
+  cli.py             `securecodeai` command (scan, tools, llm check)
   requirements.py    requirements*.txt parsing
-  scanners/          bandit, semgrep, pip-audit, package checker
+  scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
+  llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names for typosquat detection
 tests/
   fixtures/vuln_flask_app/   planted vulnerabilities + expected.json (ground truth)
   fixtures/safe_flask_app/   same app written safely (false-positive check)
   rules/                     Semgrep rule tests ("ruleid" / "ok" annotations)
-docs/design-notes.md         decisions and gotchas, useful for the report
+docs/design-notes.md         Phase 1 decisions and gotchas
+docs/phase2-notes.md         Phase 2 decisions: AI reviewer, triage, evidence levels
+.env.example                 template for your local .env (API key, model)
 ```
 
 ## Testing
 
 ```bash
-pytest                       # all tests (PyPI tests auto-skip when offline)
-SCAI_OFFLINE=1 pytest        # force-skip network tests
+pytest                       # all tests; no API key or internet needed (the AI is simulated)
+SCAI_OFFLINE=1 pytest        # also skip the PyPI tests
 semgrep --test --config src/securecodeai/rules/semgrep tests/rules   # rule tests only
 ruff check src tests && ruff format src tests
 ```
@@ -117,12 +186,13 @@ ruff check src tests && ruff format src tests
    line that must match and `# ok: <id>` above lines that must not.
 3. Run the rule tests. If the rule targets a planted fixture issue, add it to `expected.json`.
 
-## Known limitations (and why later phases exist)
+## Known limitations
 
-* **Semantic bugs are invisible to static rules.** The IDOR in `files.py` (no ownership check)
-  is missed by every scanner. That gap motivates the Phase 2 LLM reviewer.
+* **AI findings can be wrong.** That's why AI-only issues are labelled *weak*, why the AI can
+  dispute but never delete a scanner finding, and why Phase 3 verifies issues by actually
+  attacking a sandboxed copy of the app.
 * **Taint tracking is intraprocedural** (Semgrep CE). Request data passed through a helper's
-  parameters isn't followed; pattern rules partly cover this.
+  parameters isn't followed; pattern rules and the AI reviewer partly cover this.
 * **Validation guards are invisible to taint analysis.** We treat helpers named `safe_*`,
   `validated_*` or `allowed_*` as sanitizers. An empty function with such a name would also
   pass. That is exactly the kind of "fake fix" the Phase 3 exploit gate must catch.
@@ -135,10 +205,10 @@ ruff check src tests && ruff format src tests
 | Phase | What | Status |
 |---|---|---|
 | 1 | Scanner layer: Bandit, Semgrep rules, pip-audit, package checker, grouping, CLI | done |
-| 2 | LLM reviewer (detector + triager modes), correlation and calibrated confidence | next |
-| 3 | Docker sandbox, fix generator, verification gates | |
+| 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
+| 3 | Docker sandbox, fix generator, verification gates | next |
 | 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | |
-| 5 | Experiments: detection, repair reliability, model comparison | |
+| 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
 | 6 | API / dashboard / GitHub Action, report | |
 
 ## Safety

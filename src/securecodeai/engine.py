@@ -1,23 +1,48 @@
 """Run a set of scanners on a target and assemble one ScanResult.
 
 This is the function the CLI, the future API and the benchmark harness all call.
+
+Pipeline:
+  1. run the selected scanners in parallel (optionally including the LLM reviewer)
+  2. group findings that describe the same issue            (grouping.py)
+  3. optionally ask the LLM to triage each scanner issue    (triage.py)
+  4. attach an evidence level and signals to every issue    (correlation.py)
 """
 
 from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from securecodeai.correlation import correlate
 from securecodeai.grouping import group_findings
-from securecodeai.models import Finding, ScanResult, ToolRun
-from securecodeai.scanners import SCANNERS, Scanner, SemgrepScanner
+from securecodeai.llm.client import LLMClient
+from securecodeai.models import Finding, ScanResult, ToolRun, ToolStatus
+from securecodeai.scanners import SCANNERS, LLMReviewer, Scanner, SemgrepScanner
+from securecodeai.triage import TRIAGE_TOOL, triage_groups
 
 DEFAULT_TOOLS: tuple[str, ...] = ("bandit", "semgrep", "deps", "packages")
 
 
-def build_scanners(tools: list[str] | tuple[str, ...], semgrep_configs: list[str] | None = None) -> list[Scanner]:
+@dataclass
+class LLMOptions:
+    """How to use the LLM in a scan. `client` is None when it isn't configured."""
+
+    client: LLMClient | None
+    unavailable: str | None = None  # why client is None, shown to the user
+    detect: bool = True  # run the LLM reviewer as a fifth inspector
+    triage: bool = True  # ask the LLM to judge the scanners' findings
+    max_chars: int = 100_000
+
+
+def build_scanners(
+    tools: list[str] | tuple[str, ...],
+    semgrep_configs: list[str] | None = None,
+    llm: LLMOptions | None = None,
+) -> list[Scanner]:
     unknown = [t for t in tools if t not in SCANNERS]
     if unknown:
         raise ValueError(f"unknown tool(s): {', '.join(unknown)}. Choose from: {', '.join(SCANNERS)}")
@@ -25,6 +50,11 @@ def build_scanners(tools: list[str] | tuple[str, ...], semgrep_configs: list[str
     for name in tools:
         if name == "semgrep":
             scanners.append(SemgrepScanner(extra_configs=semgrep_configs))
+        elif name == "llm":
+            if llm is None:
+                scanners.append(LLMReviewer())
+            else:
+                scanners.append(LLMReviewer(client=llm.client, unavailable=llm.unavailable, max_chars=llm.max_chars))
         else:
             scanners.append(SCANNERS[name]())
     return scanners
@@ -35,12 +65,16 @@ def scan(
     tools: list[str] | tuple[str, ...] = DEFAULT_TOOLS,
     offline: bool = False,
     semgrep_configs: list[str] | None = None,
+    llm: LLMOptions | None = None,
 ) -> ScanResult:
     target = target.resolve()
     if not target.exists():
         raise FileNotFoundError(target)
 
-    scanners = build_scanners(tools, semgrep_configs)
+    tools = list(tools)
+    if llm is not None and llm.detect and "llm" not in tools:
+        tools.append("llm")
+    scanners = build_scanners(tools, semgrep_configs, llm)
     started_at = datetime.now(timezone.utc)
     t0 = time.perf_counter()
 
@@ -53,6 +87,21 @@ def scan(
     runs = [run for run, _ in outcomes]
     findings = [f for _, found in outcomes for f in found]
     findings.sort(key=lambda f: (-f.severity.rank, f.location.file, f.location.start_line or 0))
+    groups = group_findings(findings)
+
+    verdicts = {}
+    if llm is not None and llm.triage:
+        if llm.client is None:
+            runs.append(ToolRun(name=TRIAGE_TOOL, status=ToolStatus.SKIPPED, message=llm.unavailable))
+        elif offline and llm.client.provider != "ollama":
+            runs.append(ToolRun(name=TRIAGE_TOOL, status=ToolStatus.SKIPPED, message="offline mode"))
+        else:
+            outcome = triage_groups(llm.client, target, groups, findings, max_chars=llm.max_chars)
+            runs.append(outcome.run)
+            verdicts = outcome.verdicts
+
+    groups = correlate(groups, findings, verdicts)
+    usage = llm.client.usage.model_copy() if llm is not None and llm.client is not None else None
 
     return ScanResult(
         target=str(target),
@@ -60,5 +109,6 @@ def scan(
         duration_s=round(time.perf_counter() - t0, 2),
         tools=runs,
         findings=findings,
-        groups=group_findings(findings),
+        groups=groups,
+        llm=usage,
     )

@@ -53,6 +53,29 @@ CWE_CATALOG: dict[int, tuple[str, str]] = {
     489: ("Active Debug Code", "misconfiguration"),
     605: ("Binding to All Network Interfaces", "misconfiguration"),
     703: ("Improper Exception Handling", "robustness"),
+    # Common in LLM reviews
+    11: ("ASP.NET Debug Binary", "misconfiguration"),
+    23: ("Relative Path Traversal", "access-control"),
+    36: ("Absolute Path Traversal", "access-control"),
+    73: ("External Control of File Name or Path", "access-control"),
+    80: ("Basic XSS", "injection"),
+    88: ("Argument Injection", "injection"),
+    200: ("Exposure of Sensitive Information", "information-disclosure"),
+    209: ("Error Message Information Leak", "information-disclosure"),
+    215: ("Debug Information Exposure", "misconfiguration"),
+    285: ("Improper Authorization", "access-control"),
+    306: ("Missing Authentication", "access-control"),
+    307: ("No Limit on Login Attempts", "authentication"),
+    345: ("Insufficient Verification of Data Authenticity", "crypto"),
+    352: ("Cross-Site Request Forgery (CSRF)", "access-control"),
+    532: ("Sensitive Information in Log File", "information-disclosure"),
+    547: ("Hard-coded Security Constant", "secrets"),
+    564: ("SQL Injection via ORM", "injection"),
+    759: ("Password Hash Without Salt", "crypto"),
+    760: ("Password Hash With Predictable Salt", "crypto"),
+    863: ("Incorrect Authorization", "access-control"),
+    943: ("Data Query Injection", "injection"),
+    1327: ("Binding to an Unrestricted IP Address", "misconfiguration"),
     # Supply chain
     1104: ("Use of Unmaintained Third-Party Component", "supply-chain"),
     1357: ("Reliance on Untrustworthy Component", "supply-chain"),
@@ -64,10 +87,19 @@ CWE_CATALOG: dict[int, tuple[str, str]] = {
 # when grouping (e.g. Bandit says CWE-259 and Semgrep says CWE-798 for the same
 # hard-coded secret). Any CWE not listed is its own cluster.
 _CLUSTERS: list[set[int]] = [
-    {77, 78},
-    {94, 95},
-    {259, 321, 798},
-    {327, 328, 916},
+    {77, 78, 88},
+    {94, 95, 1336},
+    {259, 321, 547, 798},
+    {327, 328, 759, 760, 916},
+    {79, 80},
+    {89, 564, 943},
+    {22, 23, 36, 73},
+    # Access control: an IDOR may be labelled 639 (user-controlled key), 862
+    # (missing authorization) or 306 (no authentication at all on the route).
+    {284, 285, 306, 639, 862, 863},
+    {345, 347},
+    {11, 215, 489},
+    {605, 1327},
 ]
 _CLUSTER_OF: dict[int, int] = {cwe: min(group) for group in _CLUSTERS for cwe in group}
 

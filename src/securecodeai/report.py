@@ -8,7 +8,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from securecodeai.models import ScanResult, Severity, ToolStatus
+from securecodeai.models import EvidenceLevel, ScanResult, Severity, ToolStatus
 
 SEVERITY_STYLE = {
     Severity.CRITICAL: "bold white on red",
@@ -18,6 +18,14 @@ SEVERITY_STYLE = {
     Severity.INFO: "dim",
 }
 STATUS_STYLE = {ToolStatus.OK: "green", ToolStatus.FAILED: "bold red", ToolStatus.SKIPPED: "dim"}
+EVIDENCE_STYLE = {
+    EvidenceLevel.CONFIRMED: "bold green",
+    EvidenceLevel.STRONG: "green",
+    EvidenceLevel.MODERATE: "white",
+    EvidenceLevel.WEAK: "magenta",
+    EvidenceLevel.DISPUTED: "dim strike",
+}
+VERDICT_TEXT = {"true_positive": "real", "false_positive": "false alarm", "uncertain": "uncertain"}
 
 
 def severity_text(severity: Severity) -> Text:
@@ -96,6 +104,7 @@ def _issues_table(result: ScanResult, groups) -> Table:
     table.add_column("#", justify="right", style="dim")
     table.add_column("Severity")
     table.add_column("Issue", overflow="fold")
+    table.add_column("Evidence")
     table.add_column("CWE", style="dim")
     table.add_column("Location", overflow="fold")
     table.add_column("Found by", overflow="fold")
@@ -103,10 +112,12 @@ def _issues_table(result: ScanResult, groups) -> Table:
         tools = ", ".join(group.tools)
         if len(group.tools) > 1:
             tools = f"[bold]{tools}[/bold]"
+        evidence = Text(group.evidence.value, style=EVIDENCE_STYLE[group.evidence]) if group.evidence else Text("")
         table.add_row(
             str(index),
             severity_text(group.severity),
             group.title,
+            evidence,
             group.cwe or "",
             str(group.location),
             tools,
@@ -126,6 +137,23 @@ def _summary(result: ScanResult, hidden: int) -> Text:
     text.append(f"{agreed} issue(s) flagged by more than one tool.")
     if hidden:
         text.append(f" {hidden} lower-severity issue(s) hidden.", style="dim")
+    levels = [g.evidence for g in result.groups if g.evidence]
+    if levels:
+        parts = [f"{levels.count(level)} {level.value}" for level in EvidenceLevel if levels.count(level)]
+        text.append("\nEvidence: " + ", ".join(parts) + ".")
+    if result.llm:
+        usage = result.llm
+        model = usage.model_version or usage.model
+        text.append(
+            f"\nAI: {usage.provider} {model}: {usage.requests} request(s), "
+            f"{usage.prompt_tokens + usage.output_tokens:,} tokens, {usage.cache_hits} answer(s) reused from cache.",
+            style="dim",
+        )
+        if usage.dropped_findings:
+            text.append(
+                f" {usage.dropped_findings} AI finding(s) dropped: they pointed at code that doesn't exist.",
+                style="dim",
+            )
     return text
 
 
@@ -138,9 +166,16 @@ def _group_panel(result: ScanResult, group, index: int) -> Panel:
         header.append(finding.title)
         parts.append(header)
         parts.append(Text(finding.message))
+        if finding.fix:
+            parts.append(Text(f"Fix: {finding.fix}", style="green"))
         if finding.dependency and finding.dependency.fixed_version:
             dep = finding.dependency
             parts.append(Text(f"Fix: upgrade {dep.package} to >= {dep.fixed_version}", style="green"))
+        parts.append(Text(""))
+    if group.llm_verdict:
+        verdict = VERDICT_TEXT.get(group.llm_verdict, group.llm_verdict)
+        confidence = f" ({group.llm_verdict_confidence:.0%} sure)" if group.llm_verdict_confidence is not None else ""
+        parts.append(Text(f"AI check: {verdict}{confidence}. {group.llm_reason or ''}", style="italic"))
         parts.append(Text(""))
     lead_snippet = next((f.snippet for f in result.findings_for(group) if f.snippet), None)
     if lead_snippet:
@@ -159,4 +194,6 @@ def _group_panel(result: ScanResult, group, index: int) -> Panel:
     title.append_text(severity_text(group.severity))
     title.append(f" {group.title}  ")
     title.append(str(group.location), style="dim")
+    if group.evidence:
+        title.append(f"  [{group.evidence.value}]", style=EVIDENCE_STYLE[group.evidence])
     return Panel(Group(*parts), title=title, title_align="left")
