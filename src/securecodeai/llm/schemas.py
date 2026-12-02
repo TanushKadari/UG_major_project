@@ -153,3 +153,47 @@ class PingResponse(BaseModel):
     @staticmethod
     def gemini_schema() -> dict:
         return {"type": "OBJECT", "properties": {"status": {"type": "STRING"}}, "required": ["status"]}
+
+
+class FixEdit(BaseModel):
+    file: str
+    search: str = ""
+    replace: str = ""
+
+
+class FixResponse(BaseModel):
+    """A proposed fix for one issue, as search/replace edits (see fixing/edits.py)."""
+
+    explanation: str = ""
+    edits: list[FixEdit] = Field(default_factory=list)
+    fixed: bool = Field(default=True, description="Does the model claim this removes the vulnerability?")
+
+    @field_validator("fixed", mode="before")
+    @classmethod
+    def _fixed(cls, value: object) -> bool:
+        if isinstance(value, str):
+            return value.strip().lower() in ("true", "yes", "1")
+        return bool(value)
+
+    @staticmethod
+    def gemini_schema() -> dict:
+        edit = {
+            "type": "OBJECT",
+            "properties": {
+                "file": {"type": "STRING"},
+                "search": {"type": "STRING"},
+                "replace": {"type": "STRING"},
+            },
+            "required": ["file", "search", "replace"],
+            "propertyOrdering": ["file", "search", "replace"],
+        }
+        return {
+            "type": "OBJECT",
+            "properties": {
+                "explanation": {"type": "STRING"},
+                "edits": {"type": "ARRAY", "items": edit},
+                "fixed": {"type": "BOOLEAN"},
+            },
+            "required": ["explanation", "edits", "fixed"],
+            "propertyOrdering": ["explanation", "edits", "fixed"],
+        }

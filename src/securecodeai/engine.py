@@ -21,7 +21,7 @@ from securecodeai.correlation import correlate
 from securecodeai.grouping import group_findings
 from securecodeai.llm.client import LLMClient
 from securecodeai.models import Finding, ScanResult, ToolRun, ToolStatus
-from securecodeai.scanners import SCANNERS, LLMReviewer, Scanner, SemgrepScanner
+from securecodeai.scanners import SCANNERS, BanditScanner, LLMReviewer, Scanner, SemgrepScanner
 from securecodeai.triage import TRIAGE_TOOL, triage_groups
 
 DEFAULT_TOOLS: tuple[str, ...] = ("bandit", "semgrep", "deps", "packages")
@@ -42,6 +42,7 @@ def build_scanners(
     tools: list[str] | tuple[str, ...],
     semgrep_configs: list[str] | None = None,
     llm: LLMOptions | None = None,
+    strict: bool = False,
 ) -> list[Scanner]:
     unknown = [t for t in tools if t not in SCANNERS]
     if unknown:
@@ -49,7 +50,9 @@ def build_scanners(
     scanners: list[Scanner] = []
     for name in tools:
         if name == "semgrep":
-            scanners.append(SemgrepScanner(extra_configs=semgrep_configs))
+            scanners.append(SemgrepScanner(extra_configs=semgrep_configs, ignore_suppressions=strict))
+        elif name == "bandit":
+            scanners.append(BanditScanner(ignore_suppressions=strict))
         elif name == "llm":
             if llm is None:
                 scanners.append(LLMReviewer())
@@ -66,7 +69,10 @@ def scan(
     offline: bool = False,
     semgrep_configs: list[str] | None = None,
     llm: LLMOptions | None = None,
+    strict: bool = False,
 ) -> ScanResult:
+    """Scan `target`. `strict=True` makes the scanners ignore "# nosec" / "# nosemgrep"
+    comments; the fix verifier uses it so a fix can't pass by hiding an issue."""
     target = target.resolve()
     if not target.exists():
         raise FileNotFoundError(target)
@@ -74,7 +80,7 @@ def scan(
     tools = list(tools)
     if llm is not None and llm.detect and "llm" not in tools:
         tools.append("llm")
-    scanners = build_scanners(tools, semgrep_configs, llm)
+    scanners = build_scanners(tools, semgrep_configs, llm, strict=strict)
     started_at = datetime.now(timezone.utc)
     t0 = time.perf_counter()
 
