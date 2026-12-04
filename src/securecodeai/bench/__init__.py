@@ -2,6 +2,8 @@
 
 * manifest.py - the 25 BaxBench scenarios we include: tests, CWEs and exact prompts
 * sandbox.py  - run BaxBench's own feature tests and attacks against an app, sealed
+* generate.py - an AI model writes the apps from BaxBench's prompts (resumable)
+* truth.py    - BaxBench's tests grade every generated app (the answer key)
 """
 
 from securecodeai.bench.manifest import FRAMEWORKS, BenchScenario, load_manifest

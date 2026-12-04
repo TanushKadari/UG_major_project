@@ -2,7 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 4 (benchmark) in progress: 4a done** (BaxBench's tests run in our sandbox). See [Roadmap](#roadmap).
+> Status: **Phase 4 (benchmark) in progress: 4a and 4b done** (BaxBench's tests run in our sandbox; the AI writes and BaxBench grades the apps). See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -185,6 +185,10 @@ securecodeai bench build                    # once
 securecodeai bench list                     # the scenarios and the weaknesses they attack
 securecodeai bench prompt -s Login          # BaxBench's exact prompt for an AI
 securecodeai bench test tests/fixtures/bench/login_vulnerable -s Login
+
+securecodeai bench generate                 # the AI writes 50 apps from BaxBench's prompts (resumable)
+securecodeai bench truth                    # BaxBench's tests grade every app
+securecodeai bench status                   # works / correct and secure / attackable, per model
 ```
 
 Details, and why the bench container differs from the Phase 3 sandbox: [docs/phase4-notes.md](docs/phase4-notes.md).
@@ -230,7 +234,7 @@ src/securecodeai/
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
   llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
   fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
-  bench/             Phase 4: BaxBench manifest and the bench sandbox
+  bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names; sandbox/ = Dockerfile + isolation probe;
                      baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest
@@ -295,7 +299,7 @@ ruff check src tests && ruff format src tests
 | 1 | Scanner layer: Bandit, Semgrep rules, pip-audit, package checker, grouping, CLI | done |
 | 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
 | 3 | Docker sandbox, fix generator, verification gates | done |
-| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | in progress (4a done) |
+| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | in progress (4a, 4b done) |
 | 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
 | 6 | API / dashboard / GitHub Action, report | |
 

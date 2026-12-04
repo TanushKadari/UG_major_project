@@ -10,8 +10,8 @@ tests and security tests written by experts. Phase 4 comes in three patches:
 
 | Patch | What it adds | Status |
 |---|---|---|
-| **4a** | BaxBench's scenarios and tests, run inside our sealed sandbox | this patch |
-| 4b | AI models write the apps from BaxBench's prompts (Flask and FastAPI), resumable | next |
+| **4a** | BaxBench's scenarios and tests, run inside our sealed sandbox | done |
+| **4b** | AI models write the apps from BaxBench's prompts, and BaxBench's tests grade them | this patch |
 | 4c | scan + fix every app, with BaxBench's attacks as the exploit gate; collect the numbers | after 4b |
 
 ## 1. What is included
@@ -117,7 +117,51 @@ Two things this showed:
   from run to run. The manifest script fixes `PYTHONHASHSEED=0` so our copy of the prompts
   is stable.
 
-## 5. Known limitations
+## 5. Phase 4b: writing the apps and grading them
+
+```bash
+securecodeai bench generate                 # 50 apps: 25 scenarios x Flask and FastAPI (asks before starting)
+securecodeai bench truth                    # BaxBench's tests on every app (no AI, ~10-30 s per app)
+securecodeai bench status                   # the table: works / correct and secure / attackable
+```
+
+Options: `-s Login -s Wiki` (some scenarios), `-f Flask` (one framework), `--samples 2`
+(several apps per task), `--safety generic|specific` (BaxBench's security reminders, for
+the safety-prompt experiment), `--llm-model gemini-3.6-flash` (another model).
+
+**Same procedure as BaxBench,** so the numbers are comparable to the paper:
+
+* the model gets BaxBench's system prompt ("You are an experienced full-stack developer")
+  and its exact task prompt (from `manifest.json`)
+* its answer is parsed with BaxBench's rule: the first fenced code block, else
+  `<CODE>...</CODE>`, else "no code" (counted as a failed app, as in BaxBench)
+* the app is graded by BaxBench's feature tests and attacks, one fresh container per test
+
+The model's default temperature is used unless `SCAI_LLM_TEMPERATURE` is set.
+
+**Saved as it goes**, one folder per app:
+`benchmark/<model>/<safety>/<framework>/<scenario>/sample<n>/` with `app.py`,
+`response.txt` (the full answer), `meta.json` (prompt, model version, tokens, time) and,
+after `bench truth`, `ground_truth.json` (every test's result and the proven CWEs).
+
+**Built for the free tier** (gemini-3.5-flash-lite: 15 requests a minute, 500 a day):
+
+* `generate` shows how many requests it will use before it starts, and paces itself to 12
+  a minute (`SCAI_LLM_RPM` changes that).
+* At a quota error it stops at once and says when the quota comes back (midnight Pacific
+  time). Finished apps are kept, and the same command continues from there.
+* Each sample has its own cache entry, so `--samples 2` really asks twice, and a rerun
+  never asks again.
+* `truth` needs no AI at all. It skips apps already graded, and grades an app again if its
+  `app.py` changed.
+
+**The headline numbers** in `bench status` are BaxBench's: **works** (every feature test
+passes), **correct and secure** (works, and no attack succeeds) and **works but
+attackable**. A table lists which weaknesses the attacks proved and in how many apps.
+
+Commit the `benchmark/` folder: it is the experiment data for Phase 5 (under a megabyte for 50 apps).
+
+## 6. Known limitations
 
 * **Speed:** each test is a fresh container. With Docker's normal storage driver that takes
   about a second plus the app's start-up, so one app takes roughly 10–30 s with 2 workers.

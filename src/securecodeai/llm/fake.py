@@ -21,17 +21,19 @@ class FakeLLMClient(LLMClient):
     provider = "fake"
 
     def __init__(self, responses: dict[str, Any | Responder], model: str = "fake-model", **kwargs: Any) -> None:
-        """`responses` maps a response model name (e.g. "DetectResponse") to either a
-        dict / JSON string, a callable(system, user) returning one, or an LLMError to raise."""
+        """`responses` maps a response model name (e.g. "DetectResponse", or "TEXT" for
+        plain-text requests) to either a dict / string, a callable(system, user) returning
+        one, or an LLMError to raise."""
         super().__init__(model, **kwargs)
         self.responses = responses
         self.calls: list[tuple[str, str, str]] = []
 
-    def _generate(self, system: str, user: str, response_model: type[BaseModel]) -> GenerationResult:
-        self.calls.append((response_model.__name__, system, user))
-        answer = self.responses.get(response_model.__name__)
+    def _generate(self, system: str, user: str, response_model: type[BaseModel] | None) -> GenerationResult:
+        name = response_model.__name__ if response_model is not None else "TEXT"
+        self.calls.append((name, system, user))
+        answer = self.responses.get(name)
         if answer is None:
-            raise LLMError(f"fake client has no response for {response_model.__name__}")
+            raise LLMError(f"fake client has no response for {name}")
         if callable(answer) and not isinstance(answer, type):
             answer = answer(system, user)
         if isinstance(answer, Exception):

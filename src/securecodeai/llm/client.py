@@ -1,6 +1,7 @@
 """Provider clients that turn (instructions, prompt) into a validated pydantic object.
 
-Every client shares `LLMClient.complete_json()`:
+Every client shares `LLMClient.complete_json()` (and `complete_text()` for
+plain answers, such as code written for the benchmark):
 
   1. look in the cache; if this exact request was answered before, reuse it
   2. otherwise call the provider (`_generate`), asking for JSON in a fixed shape
@@ -40,12 +41,18 @@ class LLMError(RuntimeError):
     """The LLM could not produce a usable answer (network, quota, bad key, bad output)."""
 
 
+def is_quota_error(error: BaseException) -> bool:
+    """True for a 429 (per-minute or daily quota): retrying straight away won't help."""
+    return "(429)" in str(error)
+
+
 @dataclass
 class GenerationResult:
     text: str
     prompt_tokens: int = 0
     output_tokens: int = 0
     model_version: str | None = None
+    cached: bool = False
 
 
 def parse_json_response(text: str, response_model: type[T]) -> T:
@@ -82,14 +89,19 @@ class LLMClient(ABC):
         self.temperature = temperature
         self.usage = LLMUsage(provider=self.provider, model=model)
         self._lock = threading.Lock()
+        # Seconds to leave between requests to the provider (cache hits don't count),
+        # to stay under a requests-per-minute limit. Set by build_client from SCAI_LLM_RPM.
+        self.min_interval = 0.0
+        self._last_request = 0.0
 
     @property
     def label(self) -> str:
         return f"{self.provider}:{self.model}"
 
     @abstractmethod
-    def _generate(self, system: str, user: str, response_model: type[BaseModel]) -> GenerationResult:
-        """Make one request to the provider and return the raw text reply."""
+    def _generate(self, system: str, user: str, response_model: type[BaseModel] | None) -> GenerationResult:
+        """Make one request to the provider and return the raw text reply.
+        `response_model` None means a plain-text answer (no JSON mode)."""
 
     def list_models(self) -> list[str]:
         raise NotImplementedError
@@ -130,7 +142,32 @@ class LLMClient(ABC):
             self.cache.set(key, reply.text, meta)
         return result
 
-    def _call(self, system: str, user: str, response_model: type[BaseModel]) -> GenerationResult:
+    def complete_text(self, system: str, user: str, cache_tag: str = "text") -> GenerationResult:
+        """A plain-text answer. `cache_tag` separates answers to the same prompt that must
+        not be shared (e.g. sample 1 and sample 2 of the same benchmark task)."""
+        key = LLMCache.make_key(self.provider, self.model, self.temperature, cache_tag, system, user)
+        if self.cache is not None:
+            cached = self.cache.get(key)
+            if cached is not None:
+                with self._lock:
+                    self.usage.cache_hits += 1
+                return GenerationResult(text=cached, model_version=None, cached=True)
+        reply = self._call(system, user, None)
+        if self.cache is not None:
+            self.cache.set(key, reply.text, {"provider": self.provider, "model": self.model, "kind": cache_tag})
+        return reply
+
+    def _pace(self) -> None:
+        if self.min_interval <= 0:
+            return
+        with self._lock:
+            wait = self._last_request + self.min_interval - time.monotonic()
+            self._last_request = time.monotonic() + max(0.0, wait)
+        if wait > 0:
+            time.sleep(wait)
+
+    def _call(self, system: str, user: str, response_model: type[BaseModel] | None) -> GenerationResult:
+        self._pace()
         try:
             reply = self._generate(system, user, response_model)
         except LLMError:
@@ -179,8 +216,8 @@ class GeminiClient(LLMClient):
             "User-Agent": f"securecodeai/{__version__}",
         }
 
-    def _body(self, system: str, user: str, schema: dict | None) -> dict:
-        config: dict = {"responseMimeType": "application/json"}
+    def _body(self, system: str, user: str, schema: dict | None, json_mode: bool = True) -> dict:
+        config: dict = {"responseMimeType": "application/json"} if json_mode else {}
         if schema is not None:
             config["responseSchema"] = schema
         if self.temperature is not None:
@@ -191,8 +228,13 @@ class GeminiClient(LLMClient):
             "generationConfig": config,
         }
 
-    def _generate(self, system: str, user: str, response_model: type[BaseModel]) -> GenerationResult:
+    def _generate(self, system: str, user: str, response_model: type[BaseModel] | None) -> GenerationResult:
         url = f"{self.base_url}/models/{self.model}:generateContent"
+        if response_model is None:
+            response = self._post(url, self._body(system, user, None, json_mode=False))
+            if response.status_code != 200:
+                raise LLMError(self._explain_error(response))
+            return self._parse(response.json())
         schema_fn = getattr(response_model, "gemini_schema", None)
         schema = schema_fn() if callable(schema_fn) else None
         response = self._post(url, self._body(system, user, schema))
@@ -315,13 +357,14 @@ class OllamaClient(LLMClient):
         self.timeout = timeout
         self.session = session or requests.Session()
 
-    def _generate(self, system: str, user: str, response_model: type[BaseModel]) -> GenerationResult:
+    def _generate(self, system: str, user: str, response_model: type[BaseModel] | None) -> GenerationResult:
         body: dict = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
-            "format": response_model.model_json_schema(),
         }
+        if response_model is not None:
+            body["format"] = response_model.model_json_schema()
         if self.temperature is not None:
             body["options"] = {"temperature": self.temperature}
         try:

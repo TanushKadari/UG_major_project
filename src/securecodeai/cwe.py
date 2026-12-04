@@ -25,6 +25,8 @@ CWE_CATALOG: dict[int, tuple[str, str]] = {
     95: ("Eval Injection", "injection"),
     611: ("XML External Entity (XXE)", "injection"),
     1336: ("Server-Side Template Injection", "injection"),
+    117: ("Log Injection", "injection"),
+    434: ("Unrestricted Dangerous File Upload", "injection"),
     # Access control
     22: ("Path Traversal", "access-control"),
     284: ("Improper Access Control", "access-control"),
@@ -45,6 +47,7 @@ CWE_CATALOG: dict[int, tuple[str, str]] = {
     330: ("Insufficiently Random Values", "crypto"),
     347: ("Improper Verification of Cryptographic Signature", "crypto"),
     916: ("Weak Password Hashing", "crypto"),
+    522: ("Insufficiently Protected Credentials", "crypto"),
     # Integrity / deserialisation
     502: ("Deserialization of Untrusted Data", "deserialization"),
     # Misconfiguration and robustness

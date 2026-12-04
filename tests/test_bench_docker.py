@@ -67,3 +67,17 @@ def test_bench_container_has_no_network_and_no_privileges(tmp_path):
         check=False,
     ).stdout
     assert "no-network" in out and "caps 0" in out and "src-read-only" in out, out
+
+
+def test_ground_truth_for_a_generated_app(tmp_path):
+    from securecodeai.bench.generate import generate, iter_apps, plan_tasks
+    from securecodeai.bench.truth import TruthOptions, check_app, has_truth
+    from securecodeai.llm.fake import FakeLLMClient
+
+    code = (BENCH_APPS / "login_vulnerable" / "app.py").read_text()
+    fake = FakeLLMClient({"TEXT": f"```python\n{code}```"}, model="scripted")
+    generate(fake, plan_tasks(["Login"], ["Flask"]), tmp_path)
+    app = next(iter_apps(tmp_path))
+    data = check_app(app, TruthOptions(image=bench_image(), workers=3, timeout=120))
+    assert data["status"] == "tested" and data["works"] and not data["secure"]
+    assert {89, 522} <= set(data["cwes"]) and has_truth(app)
