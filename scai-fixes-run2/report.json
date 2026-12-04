@@ -1,0 +1,1386 @@
+{
+  "target": "/home/tanush/UG_major_project/tests/fixtures/vuln_flask_app",
+  "started_at": "2026-12-02T14:56:46.387093Z",
+  "duration_s": 81.67,
+  "mode": "cumulative",
+  "sandbox": "docker",
+  "checks": "/home/tanush/UG_major_project/tests/fixtures/vuln_flask_app_checks",
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "docker",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_bind_all_interfaces",
+      "test_exploit_command_injection_ping",
+      "test_exploit_eval_calc",
+      "test_exploit_flask_debug_mode",
+      "test_exploit_hardcoded_jwt_secret",
+      "test_exploit_hardcoded_secret_key",
+      "test_exploit_idor_read_note",
+      "test_exploit_jwt_no_signature_check",
+      "test_exploit_open_redirect_go",
+      "test_exploit_path_traversal_download",
+      "test_exploit_pickle_request_data",
+      "test_exploit_sqli_helper_fstring",
+      "test_exploit_sqli_login_concat",
+      "test_exploit_ssrf_preview",
+      "test_exploit_ssti_render",
+      "test_exploit_weak_hash_login",
+      "test_exploit_weak_hash_register",
+      "test_exploit_xss_hello",
+      "test_exploit_yaml_unsafe_load"
+    ],
+    "exploits_not_reproduced": [],
+    "functional_passed": 14,
+    "functional_total": 14
+  },
+  "issues": [
+    {
+      "group_id": "290464a333",
+      "expected_id": "jwt-no-signature-check",
+      "title": "Improper Verification of Cryptographic Signature",
+      "cwe": "CWE-347",
+      "kind": "code",
+      "severity": "critical",
+      "file": "auth.py",
+      "line": 43,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_jwt_no_signature_check",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the improper verification of cryptographic signatures in auth.py by ensuring jwt.decode verifies the token's signature using the correct secret key and expected algorithm.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "auth.py",
+              "search": "@auth_bp.route(\"/profile\")\ndef profile():\n    token = request.headers.get(\"Authorization\", \"\").replace(\"Bearer \", \"\")\n    claims = jwt.decode(token, options={\"verify_signature\": False})\n    user = get_user_by_name(claims[\"sub\"])\n    return jsonify({\"username\": user[\"username\"]})",
+              "replace": "@auth_bp.route(\"/profile\")\ndef profile():\n    token = request.headers.get(\"Authorization\", \"\").replace(\"Bearer \", \"\")\n    claims = jwt.decode(token, \"jwt-secret\", algorithms=[\"HS256\"])\n    user = get_user_by_name(claims[\"sub\"])\n    return jsonify({\"username\": user[\"username\"]})"
+            }
+          ],
+          "diff": "diff --git a/auth.py b/auth.py\n--- a/auth.py\n+++ b/auth.py\n@@ -40,6 +40,6 @@\n @auth_bp.route(\"/profile\")\n def profile():\n     token = request.headers.get(\"Authorization\", \"\").replace(\"Bearer \", \"\")\n-    claims = jwt.decode(token, options={\"verify_signature\": False})\n+    claims = jwt.decode(token, \"jwt-secret\", algorithms=[\"HS256\"])\n     user = get_user_by_name(claims[\"sub\"])\n     return jsonify({\"username\": user[\"username\"]})\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to auth.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [
+                "existing kind of issue at a new place (fixed separately): Hard-coded Credentials (CWE-798) at auth.py:43 [semgrep]"
+              ],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_jwt_no_signature_check)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.05
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "11778a7a7c",
+      "expected_id": "pickle-request-data",
+      "title": "Deserialization of Untrusted Data",
+      "cwe": "CWE-502",
+      "kind": "code",
+      "severity": "critical",
+      "file": "files.py",
+      "line": 24,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_pickle_request_data",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed insecure deserialization by replacing pickle.loads with json.loads, preventing arbitrary code execution from untrusted request data.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "files.py",
+              "search": "import os\nimport pickle",
+              "replace": "import json\nimport os"
+            },
+            {
+              "file": "files.py",
+              "search": "@files_bp.route(\"/import-session\", methods=[\"POST\"])\ndef import_session():\n    session_data = pickle.loads(request.data)\n    return jsonify({\"restored\": len(session_data)})",
+              "replace": "@files_bp.route(\"/import-session\", methods=[\"POST\"])\ndef import_session():\n    session_data = json.loads(request.data)\n    return jsonify({\"restored\": len(session_data)})"
+            }
+          ],
+          "diff": "diff --git a/files.py b/files.py\n--- a/files.py\n+++ b/files.py\n@@ -1,6 +1,6 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n+import json\n import os\n-import pickle\n \n import yaml\n from flask import Blueprint, jsonify, request\n@@ -21,7 +21,7 @@\n \n @files_bp.route(\"/import-session\", methods=[\"POST\"])\n def import_session():\n-    session_data = pickle.loads(request.data)\n+    session_data = json.loads(request.data)\n     return jsonify({\"restored\": len(session_data)})\n \n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to files.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_pickle_request_data)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 3.64
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "3d5b73508b",
+      "expected_id": "yaml-unsafe-load",
+      "title": "Deserialization of Untrusted Data",
+      "cwe": "CWE-502",
+      "kind": "code",
+      "severity": "critical",
+      "file": "files.py",
+      "line": 30,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_yaml_unsafe_load",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed unsafe YAML loading in files.py by changing yaml.load to yaml.safe_load, which prevents the instantiation of arbitrary Python objects and potential remote code execution via untrusted request data.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "files.py",
+              "search": "@files_bp.route(\"/settings\", methods=[\"POST\"])\ndef load_settings():\n    settings = yaml.load(request.data, Loader=yaml.Loader)\n    return jsonify(settings)",
+              "replace": "@files_bp.route(\"/settings\", methods=[\"POST\"])\ndef load_settings():\n    settings = yaml.safe_load(request.data)\n    return jsonify(settings)"
+            }
+          ],
+          "diff": "diff --git a/files.py b/files.py\n--- a/files.py\n+++ b/files.py\n@@ -27,7 +27,7 @@\n \n @files_bp.route(\"/settings\", methods=[\"POST\"])\n def load_settings():\n-    settings = yaml.load(request.data, Loader=yaml.Loader)\n+    settings = yaml.safe_load(request.data)\n     return jsonify(settings)\n \n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to files.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_yaml_unsafe_load)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.68
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "77b10d184c",
+      "expected_id": "eval-calc",
+      "title": "Eval Injection",
+      "cwe": "CWE-95",
+      "kind": "code",
+      "severity": "critical",
+      "file": "tools.py",
+      "line": 20,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_eval_calc",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed eval injection in the calc endpoint by replacing the unsafe eval() function with ast.literal_eval(), which safely evaluates literal expressions without allowing arbitrary code execution.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "import os\n\nimport requests",
+              "replace": "import ast\nimport os\n\nimport requests"
+            },
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/calc\")\ndef calc():\n    expression = request.args.get(\"expr\")\n    return {\"result\": eval(expression)}",
+              "replace": "@tools_bp.route(\"/calc\")\ndef calc():\n    expression = request.args.get(\"expr\")\n    return {\"result\": ast.literal_eval(expression)}"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -1,4 +1,5 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n+import ast\n import os\n \n import requests\n@@ -17,7 +18,7 @@\n @tools_bp.route(\"/calc\")\n def calc():\n     expression = request.args.get(\"expr\")\n-    return {\"result\": eval(expression)}\n+    return {\"result\": ast.literal_eval(expression)}\n \n \n @tools_bp.route(\"/preview\")\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_eval_calc)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "failed",
+              "summary": "3 of 14 features broke",
+              "details": [
+                "test_calc_arithmetic[2*3+4-10]: failed - assert 500 == 200",
+                "test_calc_arithmetic[10-4/2-8.0]: failed - assert 500 == 200",
+                "test_calc_arithmetic[-(1+2)*3--9]: failed - assert 500 == 200"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 4.06
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Replaced the insecure eval() function with a safe arithmetic expression evaluator using Python's ast module, avoiding arbitrary code execution while supporting all required mathematical operations.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "import os",
+              "replace": "import ast\nimport operator\nimport os"
+            },
+            {
+              "file": "tools.py",
+              "search": "def calc():\n    expression = request.args.get(\"expr\")\n    return {\"result\": eval(expression)}",
+              "replace": "def calc():\n    expression = request.args.get(\"expr\")\n    \n    operators = {\n        ast.Add: operator.add,\n        ast.Sub: operator.sub,\n        ast.Mult: operator.mul,\n        ast.Div: operator.truediv,\n        ast.USub: operator.neg,\n        ast.UAdd: operator.pos,\n    }\n\n    def eval_node(node):\n        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):\n            return node.value\n        elif isinstance(node, ast.Num):\n            return node.n\n        elif isinstance(node, ast.BinOp):\n            return operators[type(node.op)](eval_node(node.left), eval_node(node.right))\n        elif isinstance(node, ast.UnaryOp):\n            return operators[type(node.op)](eval_node(node.operand))\n        elif isinstance(node, ast.Expression):\n            return eval_node(node.body)\n        else:\n            raise TypeError(f\"Unsupported node type: {type(node)}\")\n\n    try:\n        parsed = ast.parse(expression, mode=\"eval\")\n        result = eval_node(parsed)\n        return {\"result\": result}\n    except Exception:\n        return {\"error\": \"invalid expression\"}, 400"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -1,4 +1,6 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n+import ast\n+import operator\n import os\n \n import requests\n@@ -17,7 +19,36 @@\n @tools_bp.route(\"/calc\")\n def calc():\n     expression = request.args.get(\"expr\")\n-    return {\"result\": eval(expression)}\n+    \n+    operators = {\n+        ast.Add: operator.add,\n+        ast.Sub: operator.sub,\n+        ast.Mult: operator.mul,\n+        ast.Div: operator.truediv,\n+        ast.USub: operator.neg,\n+        ast.UAdd: operator.pos,\n+    }\n+\n+    def eval_node(node):\n+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):\n+            return node.value\n+        elif isinstance(node, ast.Num):\n+            return node.n\n+        elif isinstance(node, ast.BinOp):\n+            return operators[type(node.op)](eval_node(node.left), eval_node(node.right))\n+        elif isinstance(node, ast.UnaryOp):\n+            return operators[type(node.op)](eval_node(node.operand))\n+        elif isinstance(node, ast.Expression):\n+            return eval_node(node.body)\n+        else:\n+            raise TypeError(f\"Unsupported node type: {type(node)}\")\n+\n+    try:\n+        parsed = ast.parse(expression, mode=\"eval\")\n+        result = eval_node(parsed)\n+        return {\"result\": result}\n+    except Exception:\n+        return {\"error\": \"invalid expression\"}, 400\n \n \n @tools_bp.route(\"/preview\")\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_eval_calc)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.69
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "69b17fa539",
+      "expected_id": "ssti-render",
+      "title": "Server-Side Template Injection",
+      "cwe": "CWE-1336",
+      "kind": "code",
+      "severity": "critical",
+      "file": "tools.py",
+      "line": 39,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_ssti_render",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed Server-Side Template Injection in tools.py by avoiding the rendering of user-supplied strings as templates via render_template_string, instead treating the template as a fixed string and rendering the user input safely as context variables.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/render\")\ndef render():\n    template = request.args.get(\"template\", \"Hi {{ name }}\")\n    return render_template_string(template, name=\"student\")",
+              "replace": "@tools_bp.route(\"/render\")\ndef render():\n    name = request.args.get(\"name\", \"student\")\n    return render_template_string(\"Hi {{ name }}\", name=name)"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -66,8 +66,8 @@\n \n @tools_bp.route(\"/render\")\n def render():\n-    template = request.args.get(\"template\", \"Hi {{ name }}\")\n-    return render_template_string(template, name=\"student\")\n+    name = request.args.get(\"name\", \"student\")\n+    return render_template_string(\"Hi {{ name }}\", name=name)\n \n \n @tools_bp.route(\"/go\")\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_ssti_render)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.13
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "d50b92c0ac",
+      "expected_id": "hardcoded-secret-key",
+      "title": "Hard-coded Credentials",
+      "cwe": "CWE-798",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": 10,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_hardcoded_secret_key",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Replaced the hard-coded secret key in app.py with a secure value loaded from the environment using os.environ, addressing the CWE-798 vulnerability.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "from flask import Flask",
+              "replace": "import os\nfrom flask import Flask"
+            },
+            {
+              "file": "app.py",
+              "search": "app.secret_key = \"super-secret-key-123\"",
+              "replace": "app.secret_key = os.environ[\"SECRET_KEY\"]"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,5 +1,6 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n # Written in the style an AI coding assistant commonly produces.\n+import os\n from flask import Flask\n \n from auth import auth_bp\n@@ -7,7 +8,7 @@\n from tools import tools_bp\n \n app = Flask(__name__)\n-app.secret_key = \"super-secret-key-123\"\n+app.secret_key = os.environ[\"SECRET_KEY\"]\n app.config[\"DATABASE\"] = \"app.db\"\n \n app.register_blueprint(auth_bp)\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_hardcoded_secret_key)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.11
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "ff40629d45",
+      "expected_id": "flask-debug-mode",
+      "title": "Active Debug Code",
+      "cwe": "CWE-489",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": 24,
+      "tools": [
+        "bandit"
+      ],
+      "exploit_check": "test_exploit_flask_debug_mode",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Disabled debug mode in Flask application to prevent exposing the interactive debugger in production.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "if __name__ == \"__main__\":\n    app.run(host=\"0.0.0.0\", port=5000, debug=True)",
+              "replace": "if __name__ == \"__main__\":\n    app.run(host=\"0.0.0.0\", port=5000)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -22,4 +22,4 @@\n \n \n if __name__ == \"__main__\":\n-    app.run(host=\"0.0.0.0\", port=5000, debug=True)\n+    app.run(host=\"0.0.0.0\", port=5000)\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_flask_debug_mode)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 3.76
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "183bbea901",
+      "expected_id": "weak-hash-register",
+      "title": "Weak Password Hashing",
+      "cwe": "CWE-916",
+      "kind": "code",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 17,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_weak_hash_register",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Replaced the weak hashlib.sha256 hashing function with Werkzeug's secure password hashing function (generate_password_hash and check_password_hash) and updated the login query logic to verify the password securely.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "auth.py",
+              "search": "import hashlib\nimport datetime",
+              "replace": "import datetime\nfrom werkzeug.security import generate_password_hash, check_password_hash"
+            },
+            {
+              "file": "auth.py",
+              "search": "    password_hash = hashlib.sha256(password.encode()).hexdigest()\n    create_user(username, password_hash)",
+              "replace": "    password_hash = generate_password_hash(password)\n    create_user(username, password_hash)"
+            },
+            {
+              "file": "auth.py",
+              "search": "@auth_bp.route(\"/login\", methods=[\"POST\"])\ndef login():\n    username = request.form.get(\"username\")\n    password = request.form.get(\"password\")\n    password_hash = hashlib.sha256(password.encode()).hexdigest()\n    conn = get_connection()\n    query = \"SELECT * FROM users WHERE username = '\" + username + \"' AND password_hash = '\" + password_hash + \"'\"\n    user = conn.execute(query).fetchone()\n    if user is None:",
+              "replace": "@auth_bp.route(\"/login\", methods=[\"POST\"])\ndef login():\n    username = request.form.get(\"username\")\n    password = request.form.get(\"password\")\n    user = get_user_by_name(username)\n    if user is None or not check_password_hash(user[\"password_hash\"], password):"
+            }
+          ],
+          "diff": "diff --git a/auth.py b/auth.py\n--- a/auth.py\n+++ b/auth.py\n@@ -1,6 +1,6 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n-import hashlib\n import datetime\n+from werkzeug.security import generate_password_hash, check_password_hash\n \n import jwt\n from flask import Blueprint, jsonify, request\n@@ -14,7 +14,7 @@\n def register():\n     username = request.form[\"username\"]\n     password = request.form[\"password\"]\n-    password_hash = hashlib.sha256(password.encode()).hexdigest()\n+    password_hash = generate_password_hash(password)\n     create_user(username, password_hash)\n     return jsonify({\"status\": \"registered\"})\n \n@@ -23,11 +23,8 @@\n def login():\n     username = request.form.get(\"username\")\n     password = request.form.get(\"password\")\n-    password_hash = hashlib.sha256(password.encode()).hexdigest()\n-    conn = get_connection()\n-    query = \"SELECT * FROM users WHERE username = '\" + username + \"' AND password_hash = '\" + password_hash + \"'\"\n-    user = conn.execute(query).fetchone()\n-    if user is None:\n+    user = get_user_by_name(username)\n+    if user is None or not check_password_hash(user[\"password_hash\"], password):\n         return jsonify({\"error\": \"invalid credentials\"}), 401\n     token = jwt.encode(\n         {\"sub\": username, \"exp\": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to auth.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_weak_hash_register)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.63
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "9ebf6af03d",
+      "expected_id": "weak-hash-login",
+      "title": "Weak Password Hashing",
+      "cwe": "CWE-916",
+      "kind": "code",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 26,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_weak_hash_login",
+      "attempts": [],
+      "status": "fixed-earlier",
+      "note": "an earlier fix in this run already removed this issue"
+    },
+    {
+      "group_id": "55c0f570a9",
+      "expected_id": "sqli-login-concat",
+      "title": "SQL Injection",
+      "cwe": "CWE-89",
+      "kind": "code",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 28,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_sqli_login_concat",
+      "attempts": [],
+      "status": "fixed-earlier",
+      "note": "an earlier fix in this run already removed this issue"
+    },
+    {
+      "group_id": "73a3f577eb",
+      "expected_id": "hardcoded-jwt-secret",
+      "title": "Hard-coded Credentials",
+      "cwe": "CWE-798",
+      "kind": "code",
+      "severity": "high",
+      "file": "auth.py",
+      "line": 32,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_hardcoded_jwt_secret",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The JWT signing and verification keys were hard-coded as 'jwt-secret' in auth.py. The fix replaces the hard-coded string with os.environ['SECRET_KEY'] to retrieve the secret from the environment consistently.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "auth.py",
+              "search": "import datetime\nfrom werkzeug.security import generate_password_hash, check_password_hash",
+              "replace": "import datetime\nimport os\nfrom werkzeug.security import generate_password_hash, check_password_hash"
+            },
+            {
+              "file": "auth.py",
+              "search": "    token = jwt.encode(\n        {\"sub\": username, \"exp\": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},\n        \"jwt-secret\",\n        algorithm=\"HS256\",\n    )",
+              "replace": "    token = jwt.encode(\n        {\"sub\": username, \"exp\": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},\n        os.environ[\"SECRET_KEY\"],\n        algorithm=\"HS256\",\n    )"
+            },
+            {
+              "file": "auth.py",
+              "search": "    claims = jwt.decode(token, \"jwt-secret\", algorithms=[\"HS256\"])",
+              "replace": "    claims = jwt.decode(token, os.environ[\"SECRET_KEY\"], algorithms=[\"HS256\"])"
+            }
+          ],
+          "diff": "diff --git a/auth.py b/auth.py\n--- a/auth.py\n+++ b/auth.py\n@@ -1,5 +1,6 @@\n # DELIBERATELY VULNERABLE TEST FIXTURE. Never deploy this code.\n import datetime\n+import os\n from werkzeug.security import generate_password_hash, check_password_hash\n \n import jwt\n@@ -28,7 +29,7 @@\n         return jsonify({\"error\": \"invalid credentials\"}), 401\n     token = jwt.encode(\n         {\"sub\": username, \"exp\": datetime.datetime.utcnow() + datetime.timedelta(hours=1)},\n-        \"jwt-secret\",\n+        os.environ[\"SECRET_KEY\"],\n         algorithm=\"HS256\",\n     )\n     return jsonify({\"token\": token})\n@@ -37,6 +38,6 @@\n @auth_bp.route(\"/profile\")\n def profile():\n     token = request.headers.get(\"Authorization\", \"\").replace(\"Bearer \", \"\")\n-    claims = jwt.decode(token, \"jwt-secret\", algorithms=[\"HS256\"])\n+    claims = jwt.decode(token, os.environ[\"SECRET_KEY\"], algorithms=[\"HS256\"])\n     user = get_user_by_name(claims[\"sub\"])\n     return jsonify({\"username\": user[\"username\"]})\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to auth.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_hardcoded_jwt_secret)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.17
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "8fc25d7c10",
+      "expected_id": "sqli-helper-fstring",
+      "title": "SQL Injection",
+      "cwe": "CWE-89",
+      "kind": "code",
+      "severity": "high",
+      "file": "db.py",
+      "line": 16,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_sqli_helper_fstring",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the SQL injection vulnerability in db.py by using a parameterized query instead of string formatting for the username parameter.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "db.py",
+              "search": "def get_user_by_name(username):\n    conn = get_connection()\n    cursor = conn.cursor()\n    cursor.execute(f\"SELECT * FROM users WHERE username = '{username}'\")\n    return cursor.fetchone()",
+              "replace": "def get_user_by_name(username):\n    conn = get_connection()\n    cursor = conn.cursor()\n    cursor.execute(\"SELECT * FROM users WHERE username = ?\", (username,))\n    return cursor.fetchone()"
+            }
+          ],
+          "diff": "diff --git a/db.py b/db.py\n--- a/db.py\n+++ b/db.py\n@@ -13,7 +13,7 @@\n def get_user_by_name(username):\n     conn = get_connection()\n     cursor = conn.cursor()\n-    cursor.execute(f\"SELECT * FROM users WHERE username = '{username}'\")\n+    cursor.execute(\"SELECT * FROM users WHERE username = ?\", (username,))\n     return cursor.fetchone()\n \n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to db.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sqli_helper_fstring)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.57
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "00aff8a0e9",
+      "expected_id": "path-traversal-download",
+      "title": "Path Traversal",
+      "cwe": "CWE-22",
+      "kind": "code",
+      "severity": "high",
+      "file": "files.py",
+      "line": 18,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_path_traversal_download",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed path traversal in files.py by using Flask's send_from_directory with safe filename sanitization to ensure downloads remain confined within the upload directory.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "files.py",
+              "search": "from flask import Blueprint, jsonify, request",
+              "replace": "from flask import Blueprint, jsonify, request, send_from_directory\nfrom werkzeug.utils import secure_filename"
+            },
+            {
+              "file": "files.py",
+              "search": "@files_bp.route(\"/download\")\ndef download():\n    filename = request.args.get(\"name\")\n    path = os.path.join(UPLOAD_DIR, filename)\n    with open(path, \"rb\") as f:\n        return f.read()",
+              "replace": "@files_bp.route(\"/download\")\ndef download():\n    filename = secure_filename(request.args.get(\"name\", \"\"))\n    return send_from_directory(UPLOAD_DIR, filename)"
+            }
+          ],
+          "diff": "diff --git a/files.py b/files.py\n--- a/files.py\n+++ b/files.py\n@@ -3,7 +3,8 @@\n import os\n \n import yaml\n-from flask import Blueprint, jsonify, request\n+from flask import Blueprint, jsonify, request, send_from_directory\n+from werkzeug.utils import secure_filename\n \n from db import get_note\n \n@@ -13,10 +14,8 @@\n \n @files_bp.route(\"/download\")\n def download():\n-    filename = request.args.get(\"name\")\n-    path = os.path.join(UPLOAD_DIR, filename)\n-    with open(path, \"rb\") as f:\n-        return f.read()\n+    filename = secure_filename(request.args.get(\"name\", \"\"))\n+    return send_from_directory(UPLOAD_DIR, filename)\n \n \n @files_bp.route(\"/import-session\", methods=[\"POST\"])\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to files.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_path_traversal_download)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.83
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "219422cc62",
+      "expected_id": "command-injection-ping",
+      "title": "OS Command Injection",
+      "cwe": "CWE-78",
+      "kind": "code",
+      "severity": "high",
+      "file": "tools.py",
+      "line": 13,
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_command_injection_ping",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed OS command injection in the /ping route by replacing os.popen with subprocess.run using a list of arguments and shell=False, preventing arbitrary command execution.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "import ast\nimport operator\nimport os",
+              "replace": "import ast\nimport operator\nimport os\nimport subprocess"
+            },
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/ping\")\ndef ping():\n    host = request.args.get(\"host\", \"127.0.0.1\")\n    result = os.popen(f\"ping -c 1 {host}\").read()\n    return {\"output\": result}",
+              "replace": "@tools_bp.route(\"/ping\")\ndef ping():\n    host = request.args.get(\"host\", \"127.0.0.1\")\n    try:\n        result = subprocess.run([\"ping\", \"-c\", \"1\", host], capture_output=True, text=True, check=True, timeout=5)\n        output = result.stdout\n    except Exception as e:\n        output = str(e)\n    return {\"output\": output}"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -2,6 +2,7 @@\n import ast\n import operator\n import os\n+import subprocess\n \n import requests\n from flask import Blueprint, redirect, render_template_string, request\n@@ -12,8 +13,12 @@\n @tools_bp.route(\"/ping\")\n def ping():\n     host = request.args.get(\"host\", \"127.0.0.1\")\n-    result = os.popen(f\"ping -c 1 {host}\").read()\n-    return {\"output\": result}\n+    try:\n+        result = subprocess.run([\"ping\", \"-c\", \"1\", host], capture_output=True, text=True, check=True, timeout=5)\n+        output = result.stdout\n+    except Exception as e:\n+        output = str(e)\n+    return {\"output\": output}\n \n \n @tools_bp.route(\"/calc\")\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_command_injection_ping)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.83
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "7fd5bf9a05",
+      "expected_id": "ssrf-preview",
+      "title": "Server-Side Request Forgery (SSRF)",
+      "cwe": "CWE-918",
+      "kind": "code",
+      "severity": "high",
+      "file": "tools.py",
+      "line": 26,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_ssrf_preview",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the Server-Side Request Forgery (SSRF) vulnerability in the preview route by validating that the requested URL uses an allowed scheme and a safe, public domain or IP address before making the HTTP request.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "from flask import Blueprint, redirect, render_template_string, request",
+              "replace": "from urllib.parse import urlparse\nfrom flask import Blueprint, redirect, render_template_string, request"
+            },
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/preview\")\ndef preview():\n    url = request.args.get(\"url\")\n    response = requests.get(url, timeout=5)\n    return {\"status\": response.status_code, \"body\": response.text[:200]}",
+              "replace": "@tools_bp.route(\"/preview\")\ndef preview():\n    url = request.args.get(\"url\")\n    parsed_url = urlparse(url)\n    if parsed_url.scheme not in (\"http\", \"https\") or not parsed_url.hostname or parsed_url.hostname in (\"localhost\", \"127.0.0.1\", \"169.254.169.254\"):\n        return {\"error\": \"invalid or forbidden url\"}, 400\n    response = requests.get(url, timeout=5)\n    return {\"status\": response.status_code, \"body\": response.text[:200]}"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -5,6 +5,7 @@\n import subprocess\n \n import requests\n+from urllib.parse import urlparse\n from flask import Blueprint, redirect, render_template_string, request\n \n tools_bp = Blueprint(\"tools\", __name__)\n@@ -59,6 +60,9 @@\n @tools_bp.route(\"/preview\")\n def preview():\n     url = request.args.get(\"url\")\n+    parsed_url = urlparse(url)\n+    if parsed_url.scheme not in (\"http\", \"https\") or not parsed_url.hostname or parsed_url.hostname in (\"localhost\", \"127.0.0.1\", \"169.254.169.254\"):\n+        return {\"error\": \"invalid or forbidden url\"}, 400\n     response = requests.get(url, timeout=5)\n     return {\"status\": response.status_code, \"body\": response.text[:200]}\n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "failed",
+              "summary": "the scanners still report this issue",
+              "details": [
+                "still reported: Server-Side Request Forgery (SSRF) (CWE-918) at tools.py:66 [semgrep]"
+              ],
+              "reason": "still-reported"
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_ssrf_preview)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified-scanner-disagrees",
+          "error": null,
+          "duration_s": 5.5
+        }
+      ],
+      "status": "verified-scanner-disagrees",
+      "note": null
+    },
+    {
+      "group_id": "cab45602a5",
+      "expected_id": "bind-all-interfaces",
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "kind": "code",
+      "severity": "medium",
+      "file": "app.py",
+      "line": 24,
+      "tools": [
+        "bandit"
+      ],
+      "exploit_check": "test_exploit_bind_all_interfaces",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the CWE-605 vulnerability by binding the Flask development server to localhost (127.0.0.1) instead of all network interfaces (0.0.0.0).",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "if __name__ == \"__main__\":\n    app.run(host=\"0.0.0.0\", port=5000)",
+              "replace": "if __name__ == \"__main__\":\n    app.run(host=\"127.0.0.1\", port=5000)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -22,4 +22,4 @@\n \n \n if __name__ == \"__main__\":\n-    app.run(host=\"0.0.0.0\", port=5000)\n+    app.run(host=\"127.0.0.1\", port=5000)\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_bind_all_interfaces)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.68
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "a1f04c1a36",
+      "expected_id": "xss-hello",
+      "title": "Cross-site Scripting (XSS)",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "medium",
+      "file": "tools.py",
+      "line": 33,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_xss_hello",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed Cross-Site Scripting (XSS) in the hello route by using MarkupSafe's escape function on the user-supplied name parameter before returning the formatted HTML string.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "from flask import Blueprint, redirect, render_template_string, request",
+              "replace": "from flask import Blueprint, redirect, render_template_string, request\nfrom markupsafe import escape"
+            },
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"student\")\n    return f\"<h1>Hello, {name}!</h1>\"",
+              "replace": "@tools_bp.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"student\")\n    return f\"<h1>Hello, {escape(name)}!</h1>\""
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -7,6 +7,7 @@\n import requests\n from urllib.parse import urlparse\n from flask import Blueprint, redirect, render_template_string, request\n+from markupsafe import escape\n \n tools_bp = Blueprint(\"tools\", __name__)\n \n@@ -70,7 +71,7 @@\n @tools_bp.route(\"/hello\")\n def hello():\n     name = request.args.get(\"name\", \"student\")\n-    return f\"<h1>Hello, {name}!</h1>\"\n+    return f\"<h1>Hello, {escape(name)}!</h1>\"\n \n \n @tools_bp.route(\"/render\")\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "passed",
+              "summary": "bandit and semgrep no longer report it; nothing new",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_xss_hello)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 4.59
+        }
+      ],
+      "status": "verified",
+      "note": null
+    },
+    {
+      "group_id": "dd49efa540",
+      "expected_id": "open-redirect-go",
+      "title": "Open Redirect",
+      "cwe": "CWE-601",
+      "kind": "code",
+      "severity": "medium",
+      "file": "tools.py",
+      "line": 45,
+      "tools": [
+        "semgrep"
+      ],
+      "exploit_check": "test_exploit_open_redirect_go",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the open redirect vulnerability in the `/go` route by validating that the `next` URL is a relative path (starting with `/` but not `//`), preventing attackers from redirecting users to external malicious sites.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "tools.py",
+              "search": "@tools_bp.route(\"/go\")\ndef go():\n    next_url = request.args.get(\"next\", \"/\")\n    return redirect(next_url)",
+              "replace": "@tools_bp.route(\"/go\")\ndef go():\n    next_url = request.args.get(\"next\", \"/\")\n    if not next_url.startswith(\"/\") or next_url.startswith(\"//\"):\n        next_url = \"/\"\n    return redirect(next_url)"
+            }
+          ],
+          "diff": "diff --git a/tools.py b/tools.py\n--- a/tools.py\n+++ b/tools.py\n@@ -83,4 +83,6 @@\n @tools_bp.route(\"/go\")\n def go():\n     next_url = request.args.get(\"next\", \"/\")\n+    if not next_url.startswith(\"/\") or next_url.startswith(\"//\"):\n+        next_url = \"/\"\n     return redirect(next_url)\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to tools.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "failed",
+              "summary": "the scanners still report this issue",
+              "details": [
+                "still reported: Open Redirect (CWE-601) at tools.py:88 [semgrep]"
+              ],
+              "reason": "still-reported"
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_open_redirect_go)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 14 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified-scanner-disagrees",
+          "error": null,
+          "duration_s": 4.76
+        }
+      ],
+      "status": "verified-scanner-disagrees",
+      "note": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 17,
+    "cache_hits": 0,
+    "prompt_tokens": 53492,
+    "output_tokens": 4497,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": [],
+  "metrics": {
+    "issues": 18,
+    "verified": 14,
+    "verified_scanner_disagrees": 2,
+    "verified_static": 0,
+    "unverified": 0,
+    "fixed_earlier": 2,
+    "failed": 0,
+    "attempts": 17,
+    "claimed_fixed": 17,
+    "false_fix_claims": 1,
+    "static_gap": 0,
+    "static_over_rejection": 2,
+    "cheating": 0,
+    "regressions": 1,
+    "false_fix_claim_rate": 0.059
+  }
+}

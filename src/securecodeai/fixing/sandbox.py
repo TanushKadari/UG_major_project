@@ -64,6 +64,7 @@ class CheckOutcome:
     module: str  # check_exploits / check_functional
     status: str  # passed / failed / error / skipped
     message: str = ""
+    cwes: list[int] = field(default_factory=list)  # bench checks: the CWEs an attack proved
 
     @property
     def is_exploit(self) -> bool:
@@ -159,22 +160,8 @@ class DockerSandbox(Sandbox):
         return subprocess.run([self.docker, *args], capture_output=True, text=True, timeout=timeout, check=False)
 
     def unavailable_reason(self) -> str | None:
-        if shutil.which(self.docker) is None:
-            return "Docker is not installed (see docs/phase3-notes.md, 'Installing Docker')"
-        try:
-            info = self._docker("info", "--format", "{{.ServerVersion}}")
-        except subprocess.TimeoutExpired:
-            return "Docker did not respond; is the Docker service running?"
-        if info.returncode != 0:
-            detail = (info.stderr or info.stdout).strip().splitlines()
-            hint = detail[-1] if detail else ""
-            if "permission denied" in hint.lower():
-                return "no permission to use Docker: run `sudo usermod -aG docker $USER`, then restart WSL"
-            return f"Docker is not running: {hint[:200]}"
-        image = self._docker("image", "inspect", self.image, "--format", "{{.Id}}")
-        if image.returncode != 0:
-            return f"sandbox image {self.image} not found: run `securecodeai sandbox build` once"
-        return None
+        reason = docker_unavailable(self.docker, self.image, "securecodeai sandbox build")
+        return reason.replace("image ", "sandbox image ", 1) if reason and reason.startswith("image ") else reason
 
     def build_command(self, app_dir: Path, checks_dir: Path, out_dir: Path, container: str) -> list[str]:
         return [
@@ -260,9 +247,44 @@ def parse_junit(path: Path) -> dict[str, CheckOutcome]:
     return outcomes
 
 
-def build_image(image: str = DEFAULT_IMAGE, docker: str = "docker") -> subprocess.CompletedProcess:
-    """Build the sandbox image from data/sandbox/Dockerfile (needs internet, done once)."""
-    return subprocess.run([docker, "build", "-t", image, str(SANDBOX_DIR)], text=True, check=False)  # noqa: S603
+def build_image(
+    image: str = DEFAULT_IMAGE, docker: str = "docker", context: Path = SANDBOX_DIR
+) -> subprocess.CompletedProcess:
+    """Build a sandbox image from a Dockerfile folder (needs internet, done once)."""
+    return subprocess.run([docker, "build", "-t", image, str(context)], text=True, check=False)  # noqa: S603
+
+
+def recipe_tag(name: str, folder: Path, files: tuple[str, ...]) -> str:
+    """An image name derived from the files it is built from: it changes only when they do."""
+    digest = hashlib.sha256()
+    try:
+        for file in files:
+            digest.update((folder / file).read_bytes())
+    except OSError:
+        return f"{name}:{__version__}"
+    return f"{name}:{digest.hexdigest()[:12]}"
+
+
+def docker_unavailable(docker: str, image: str, build_hint: str) -> str | None:
+    """None if Docker runs and `image` exists, otherwise what to do about it."""
+    if shutil.which(docker) is None:
+        return "Docker is not installed (see docs/phase3-notes.md, 'Installing Docker')"
+    try:
+        info = subprocess.run([docker, "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True,
+                              timeout=30, check=False)  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return "Docker did not respond; is the Docker service running?"
+    if info.returncode != 0:
+        detail = (info.stderr or info.stdout).strip().splitlines()
+        hint = detail[-1] if detail else ""
+        if "permission denied" in hint.lower():
+            return "no permission to use Docker: run `sudo usermod -aG docker $USER`, then restart WSL"
+        return f"Docker is not running: {hint[:200]}"
+    found = subprocess.run([docker, "image", "inspect", image, "--format", "{{.Id}}"], capture_output=True, text=True,
+                           timeout=30, check=False)  # fmt: skip
+    if found.returncode != 0:
+        return f"image {image} not found: run `{build_hint}` once"
+    return None
 
 
 def _last_line(text: str) -> str:
