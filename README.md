@@ -2,7 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 4 (benchmark) done: 4a, 4b and 4c** (BaxBench's tests run in our sandbox; the AI writes the apps, BaxBench grades them, SecureCodeAI scans and fixes them, and BaxBench's attacks judge the fixes). See [Roadmap](#roadmap).
+> Status: **Phase 5 (experiments) in progress: 5a done** (measurements of how the AI's fixes hold up, report figures, an improved fixer to test on fresh apps). Phase 4 benchmark: correct-and-secure apps 48% → 68% after SecureCodeAI. See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -194,9 +194,19 @@ securecodeai bench scan                     # SecureCodeAI scans every app; scor
 securecodeai bench scan --llm               # ... with the AI reviewer and triage
 securecodeai bench fix                      # fix what the attacks proved; the attacks judge each fix
 securecodeai bench report                   # detection and fixing tables -> benchmark/results/
+securecodeai bench charts                   # the report's figures -> benchmark/results/figures/
+
+# Phase 5: compare fixer settings on a fresh set of apps (sample 2)
+securecodeai bench generate --samples 2     # writes sample2 next to sample1
+securecodeai bench truth --sample 2
+securecodeai bench scan --llm --sample 2
+securecodeai bench fix --sample 2 --preset original
+securecodeai bench fix --sample 2           # --preset improved: 3 tries, attack evidence, outages waited out
+securecodeai bench report --sample 2        # -> benchmark/results/sample2/
 ```
 
 Details, and why the bench container differs from the Phase 3 sandbox: [docs/phase4-notes.md](docs/phase4-notes.md).
+The experiments, the fixer settings and the figures: [docs/phase5-notes.md](docs/phase5-notes.md).
 
 ## How it works
 
@@ -240,7 +250,7 @@ src/securecodeai/
   llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
   fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
   bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth,
-                     scan scoring (evaluate, categories), fixing (repair), report
+                     scan scoring (evaluate, categories), fixing (repair), report, charts
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names; sandbox/ = Dockerfile + isolation probe;
                      baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest
@@ -256,6 +266,7 @@ docs/design-notes.md         Phase 1 decisions and gotchas
 docs/phase2-notes.md         Phase 2 decisions: AI reviewer, triage, evidence levels
 docs/phase3-notes.md         Phase 3 decisions: gates, sandbox, attack checks, metrics
 docs/phase4-notes.md         Phase 4 decisions: BaxBench, the bench sandbox, reference apps
+docs/phase5-notes.md         Phase 5: why fixes failed, fixer presets, measurements, figures, fair testing
 .env.example                 template for your local .env (API key, model)
 ```
 
@@ -306,7 +317,7 @@ ruff check src tests && ruff format src tests
 | 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
 | 3 | Docker sandbox, fix generator, verification gates | done |
 | 4 | Benchmark: BaxBench scenarios, app generation, scan scoring, attack-verified fixing | done |
-| 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
+| 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | in progress (5a done) |
 | 6 | API / dashboard / GitHub Action, report | |
 
 ## Safety

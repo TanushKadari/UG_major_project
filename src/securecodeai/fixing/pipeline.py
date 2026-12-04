@@ -50,7 +50,7 @@ from securecodeai.fixing.models import (
 )
 from securecodeai.fixing.sandbox import EXPLOIT_PREFIX, Sandbox, SandboxRun
 from securecodeai.groundtruth import GroundTruth, issue_matches
-from securecodeai.llm.client import LLMClient
+from securecodeai.llm.client import LLMClient, is_transient_error
 from securecodeai.models import EvidenceLevel, FindingGroup, FindingKind, Location, ScanResult, Severity
 
 CODE_TOOLS = ("bandit", "semgrep")
@@ -72,6 +72,10 @@ class RepairOptions:
     # replaces the expected-id naming rule; the benchmark uses it for BaxBench's attacks.
     exploit_map: dict[str, list[str]] | None = None
     skip_cwes: set[str] = field(default_factory=set)  # never try to fix these (e.g. required by the task)
+    # When the AI is briefly unavailable (no connection, overloaded), wait and ask again this
+    # many times before counting it as a failed attempt. 0 = count it straight away.
+    outage_retries: int = 0
+    outage_wait: float = 60.0
 
 
 @dataclass
@@ -147,6 +151,7 @@ class Repairer:
         # its scan and attack-check results. The benchmark reads these for its before/after.
         self.initial_state: _State | None = None
         self.final_state: _State | None = None
+        self.sleep = time.sleep  # replaced in tests
 
     # --- selecting issues -------------------------------------------------------------------
 
@@ -194,7 +199,9 @@ class Repairer:
 
     # --- main loop -------------------------------------------------------------------------
 
-    def run(self, workdir: Path) -> RepairReport:
+    def run(self, workdir: Path, baseline: SandboxRun | None = None) -> RepairReport:
+        """`baseline`: attack-check results for the original code, if the caller already ran
+        them (the benchmark does, to read the attacks' evidence); otherwise they are run here."""
         t0 = time.perf_counter()
         workdir.mkdir(parents=True, exist_ok=True)
         original = copy_project(self.target, workdir / "original")
@@ -206,7 +213,7 @@ class Repairer:
             root=copy_project(self.target, workdir / "current"),
             code_scan=self._code_scan(original),
             dependency_scan=self._dependency_scan(original) if needs_deps else None,
-            checks=self._checks(original),
+            checks=baseline if baseline is not None else self._checks(original),
         )
         initial = _State(original, state.code_scan, state.dependency_scan, state.checks)
         self.initial_state, self.final_state = initial, state
@@ -270,16 +277,26 @@ class Repairer:
             accepted: _Candidate | None = None
             for number in range(1, self.options.attempts + 1):
                 self.progress(f"[{index}/{len(issues)}] {label}: attempt {number}...")
-                candidate = self._attempt(
-                    workdir / f"issue{index:02d}-attempt{number}",
-                    number,
-                    base,
-                    current,
-                    exploits,
-                    fixer,
-                    findings,
-                    feedback,
-                )
+                outages = 0
+                while True:
+                    candidate = self._attempt(
+                        workdir / f"issue{index:02d}-attempt{number}",
+                        number,
+                        base,
+                        current,
+                        exploits,
+                        fixer,
+                        findings,
+                        feedback,
+                    )
+                    error = candidate.attempt.error
+                    if not (error and is_transient_error(error) and outages < self.options.outage_retries):
+                        break
+                    outages += 1
+                    repair.ai_outages += 1
+                    self.progress(f"[{index}/{len(issues)}] {label}: the AI is unavailable ({error[:80]}); "
+                                  f"waiting {self.options.outage_wait:.0f} s, this try doesn't count")  # fmt: skip
+                    self.sleep(self.options.outage_wait)
                 repair.attempts.append(candidate.attempt)
                 self.progress(f"[{index}/{len(issues)}] {label}: attempt {number} -> {candidate.attempt.status.value}")
                 if candidate.attempt.status not in (RepairStatus.REJECTED, RepairStatus.ERROR):
@@ -290,6 +307,8 @@ class Repairer:
                 if candidate.attempt.error and "(429)" in candidate.attempt.error:
                     quota_hit = True  # retrying now would only burn more failed requests
                     break
+                if error and is_transient_error(error) and self.options.outage_retries:
+                    continue  # nothing to learn from an outage: the next try gets the same feedback
                 feedback = candidate.attempt.feedback()
                 if candidate.attempt.diff:
                     feedback += f"\n\nThe rejected fix was:\n```diff\n{candidate.attempt.diff[:3000]}\n```"

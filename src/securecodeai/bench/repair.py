@@ -79,8 +79,21 @@ HINTS = {
 }
 
 
-def folder_name(target: str) -> str:
-    return f"repair-{target}"
+# How the fixer is run. "original" is exactly what the first benchmark run (Phase 4c) used;
+# "improved" adds what its failures pointed to (docs/phase5-notes.md):
+#   attempts        tries per issue
+#   evidence        tell the AI what the attack observed (the last lines of its own log)
+#   outage_retries  when the AI is briefly unavailable, wait and ask again instead of
+#                   losing the try
+PRESETS: dict[str, dict] = {
+    "original": {"attempts": 2, "evidence": False, "outage_retries": 0},
+    "improved": {"attempts": 3, "evidence": True, "outage_retries": 2},
+}
+
+
+def folder_name(target: str, variant: str = "original") -> str:
+    """repair-proven for the original settings (as saved by Phase 4c), repair-proven-<variant> otherwise."""
+    return f"repair-{target}" if variant == "original" else f"repair-{target}-{variant}"
 
 
 def _lead_cwe(cwes: list[int]) -> int:
@@ -88,8 +101,11 @@ def _lead_cwe(cwes: list[int]) -> int:
     return next((c for c in cwes if category(c) == lead), cwes[0])
 
 
-def proven_targets(truth: dict, scenario_id: str, app_dir: Path) -> tuple[ScanResult, dict[str, list[str]]]:
-    """One synthetic issue per attack that worked, mapped to that attack's check."""
+def proven_targets(
+    truth: dict, scenario_id: str, app_dir: Path, evidence: dict[str, str] | None = None
+) -> tuple[ScanResult, dict[str, list[str]]]:
+    """One synthetic issue per attack that worked, mapped to that attack's check.
+    `evidence`: attack check name -> what that attack logged (added to the issue when given)."""
     findings: list[Finding] = []
     groups: list[FindingGroup] = []
     exploit_map: dict[str, list[str]] = {}
@@ -114,6 +130,7 @@ def proven_targets(truth: dict, scenario_id: str, app_dir: Path) -> tuple[ScanRe
             severity=Severity.HIGH,
             cwe=lead,
             location=Location(file="app.py"),
+            evidence=(evidence or {}).get(attack["check"], "").strip() or None,
         )
         group_id = f"baxbench:{attack['test']}"
         findings.append(finding)
@@ -178,11 +195,38 @@ def issue_count(app: BenchApp, target: str) -> int | None:
 @dataclass
 class FixOptions:
     target: str = "proven"
-    attempts: int = 2
+    preset: str = "improved"
+    attempts: int | None = None  # None: the preset's value
+    evidence: bool | None = None
+    outage_retries: int | None = None
+    outage_wait: float = 60.0
     image: str = DEFAULT_BENCH_IMAGE
     workers: int = 2
     timeout: int = 180
     redo: bool = False
+
+    @property
+    def settings(self) -> dict:
+        base = PRESETS[self.preset]
+        chosen = {"attempts": self.attempts, "evidence": self.evidence, "outage_retries": self.outage_retries}
+        return {key: base[key] if value is None else value for key, value in chosen.items()}
+
+    @property
+    def variant(self) -> str:
+        """The preset's name, plus anything changed from it (each variant gets its own folder)."""
+        base, now = PRESETS[self.preset], self.settings
+        name = self.preset
+        if now["attempts"] != base["attempts"]:
+            name += f"-a{now['attempts']}"
+        if now["evidence"] != base["evidence"]:
+            name += "-evidence" if now["evidence"] else "-noevidence"
+        if now["outage_retries"] != base["outage_retries"]:
+            name += "-waits" if now["outage_retries"] else "-nowait"
+        return name
+
+    @property
+    def folder(self) -> str:
+        return folder_name(self.target, self.variant)
 
 
 def _verdict_dict(v: AppVerdict | None) -> dict | None:
@@ -200,7 +244,7 @@ def _verdict_dict(v: AppVerdict | None) -> dict | None:
 
 
 def has_summary(app: BenchApp, options: FixOptions, model: str) -> bool:
-    data = app.read_json(f"{folder_name(options.target)}/{SUMMARY_FILE}")
+    data = app.read_json(f"{options.folder}/{SUMMARY_FILE}")
     return (
         bool(data)
         and data.get("complete", False)
@@ -221,15 +265,18 @@ def repair_app(
     truth = app.read_json(TRUTH_FILE)
     if truth is None or not app.has_code:
         return None
-    out = app.folder / folder_name(options.target)
+    out = app.folder / options.folder
+    settings = options.settings
     summary: dict = {
         "target": options.target,
+        "variant": options.variant,
+        "settings": settings,
         "scenario": app.scenario,
         "framework": app.framework,
         "model": app.model,
         "app_sha": app_hash(app),
         "fix_model": None,
-        "attempts_per_issue": options.attempts,
+        "attempts_per_issue": settings["attempts"],
         "fixed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "complete": True,
         "status": "nothing-to-fix",
@@ -258,11 +305,13 @@ def repair_app(
             scan_result, exploit_map = scanned_targets(scan_data, truth, app.scenario)
 
         repair_options = RepairOptions(
-            attempts=options.attempts,
+            attempts=settings["attempts"],
             min_severity=Severity.MEDIUM,
             offline=True,
             exploit_map=exploit_map,
             skip_cwes=SKIP_CWES,
+            outage_retries=settings["outage_retries"],
+            outage_wait=options.outage_wait,
         )
         sandbox = sandbox or BenchSandbox(
             load_manifest().find(app.scenario),
@@ -277,8 +326,18 @@ def repair_app(
             _write(out, summary, None, None)
             return summary
 
+        baseline = None
+        if settings["evidence"] and options.target == "proven":
+            # Run the attacks once first, to read what each one observed; the Repairer
+            # reuses this run as its baseline, so nothing runs twice.
+            baseline = sandbox.run_checks(staged)
+            if baseline.ok:
+                evidence = {name: o.evidence for name, o in baseline.outcomes.items() if o.evidence}
+                scan_result, exploit_map = proven_targets(truth, app.scenario, staged, evidence)
+                repair_options.exploit_map = exploit_map
+                repairer.scan_result = scan_result
         before = client.usage.model_copy()
-        report = repairer.run(Path(tmp) / "work")
+        report = repairer.run(Path(tmp) / "work", baseline=baseline)
         report.llm = usage_since(client, before)
         initial, final = repairer.initial_state, repairer.final_state
         before = verdict(initial.checks) if initial and initial.checks and initial.checks.ok else None
@@ -308,6 +367,7 @@ def repair_app(
                     ),
                     "status": issue.status.value if issue.status else None,
                     "attempts": len(issue.attempts),
+                    "ai_outages": issue.ai_outages,
                     "note": issue.note,
                 }
                 for issue in report.issues
@@ -366,7 +426,7 @@ def repair_apps(
         if not options.redo and has_summary(app, options, client.label):
             batch.skipped += 1
             if progress:
-                progress(app, app.read_json(f"{folder_name(options.target)}/{SUMMARY_FILE}"), "done earlier", index,
+                progress(app, app.read_json(f"{options.folder}/{SUMMARY_FILE}"), "done earlier", index,
                          len(apps))  # fmt: skip
             continue
         try:

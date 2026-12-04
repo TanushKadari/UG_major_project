@@ -112,6 +112,9 @@ class Finding(BaseModel):
     dependency: DependencyInfo | None = None
     references: list[str] = Field(default_factory=list)
     fix: str | None = Field(default=None, description="Suggested fix, when the detector provides one")
+    evidence: str | None = Field(
+        default=None, description="What a dynamic check observed when it proved this (e.g. the end of an attack's log)"
+    )
 
     @computed_field  # type: ignore[prop-decorator]
     @property

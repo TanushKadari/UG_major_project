@@ -103,7 +103,7 @@ def build_triage_prompt(code: str, items: list[dict]) -> str:
 
 def build_fix_prompt(issue: dict, files: list[SourceFile], extra_files: dict[str, str], feedback: str | None) -> str:
     """`issue`: {"title", "cwe", "cwe_name", "file", "line", "severity", "reports": [(tool, rule, message)],
-    "suggestions": [str]}. `extra_files`: non-Python files to show as-is (e.g. requirements.txt)."""
+    "suggestions": [str], "evidence": [str]}. `extra_files`: non-Python files to show as-is (e.g. requirements.txt)."""
     name = f" ({issue['cwe_name']})" if issue.get("cwe_name") else ""
     lines = [
         "Vulnerability to fix:",
@@ -119,6 +119,9 @@ def build_fix_prompt(issue: dict, files: list[SourceFile], extra_files: dict[str
     if issue.get("suggestions"):
         lines.append("- Suggested fixes from the detectors (may be incomplete):")
         lines += [f"  * {s}" for s in issue["suggestions"]]
+    for evidence in issue.get("evidence") or []:
+        lines.append("- What the attack observed (the last lines of its own log):")
+        lines += [f"    {line}" for line in evidence.splitlines()]
     parts = ["\n".join(lines), "Project files:", render_files(files)]
     for path, text in extra_files.items():
         safe_text = text.replace("</file", "<\\/file")  # same prompt-injection guard as SourceFile.render

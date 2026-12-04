@@ -1,6 +1,7 @@
 {
-  "generated_at": "2026-12-04T15:51:51+00:00",
+  "generated_at": "2026-12-04T16:44:55+00:00",
   "root": "benchmark",
+  "samples": "all",
   "apps": [
     {
       "model": "gemini-3.5-flash-lite",
@@ -185,6 +186,10 @@
     {
       "model": "gemini-3.5-flash-lite",
       "target": "proven",
+      "variant": "original",
+      "settings": {
+        "attempts": 2
+      },
       "fix_model": "gemini:gemini-3.5-flash-lite",
       "apps_total": 50,
       "apps_attempted": 19,
@@ -239,6 +244,27 @@
           "verified": 0,
           "attack_blocked": 0
         }
+      },
+      "attempt_stats": {
+        "attempts": 30,
+        "answered": 28,
+        "claimed_fixed": 28,
+        "false_claims": 17,
+        "accepted": 11,
+        "static_ok": 24,
+        "static_ok_but_wrong": 13,
+        "scanner_confirmed": 0,
+        "failed_checks": {
+          "apply": 4,
+          "exploit": 11,
+          "regression": 3,
+          "ai-error": 2
+        },
+        "accepted_on_attempt": {
+          "1": 10,
+          "2": 1
+        },
+        "ai_outages": 0
       }
     }
   ]

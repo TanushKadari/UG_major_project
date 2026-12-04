@@ -65,6 +65,7 @@ class CheckOutcome:
     status: str  # passed / failed / error / skipped
     message: str = ""
     cwes: list[int] = field(default_factory=list)  # bench checks: the CWEs an attack proved
+    evidence: str = ""  # bench checks: the last lines of the attack's own log (what it observed)
 
     @property
     def is_exploit(self) -> bool:
