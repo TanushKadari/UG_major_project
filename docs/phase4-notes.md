@@ -201,6 +201,12 @@ result files) and scanned. The scan is saved as `scan.json`; the score as `detec
 With `--llm`, each app's code is sent to the AI provider (Google for Gemini). A quota error
 stops the run; that app is marked incomplete and is scanned again next time.
 
+Each app records its own AI use (`ai_requests`, and `ai_cached` for answers reused from the
+cache, which cost nothing). v0.4.0a3 saved the client's running total instead, so its report
+added the totals up (2507 "requests" for a run of about 100). `scripts/fix_ai_counts.py
+benchmark` corrects results saved by that version; it only touches files without the
+`"ai_count": "per-app"` marker, so it is safe to run twice.
+
 ### Fixing (`bench fix`)
 
 This is the Phase 3 Repairer (same five gates, cumulative mode) with BaxBench as the sandbox:

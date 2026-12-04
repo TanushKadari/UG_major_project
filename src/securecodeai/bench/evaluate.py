@@ -31,7 +31,8 @@ from securecodeai.bench.generate import BenchApp
 from securecodeai.bench.manifest import load_manifest
 from securecodeai.bench.truth import TRUTH_FILE, app_hash
 from securecodeai.engine import LLMOptions, scan
-from securecodeai.models import EvidenceLevel, ScanResult, Severity, ToolStatus
+from securecodeai.llm.client import LLMClient
+from securecodeai.models import EvidenceLevel, LLMUsage, ScanResult, Severity, ToolStatus
 
 SCAN_FILE = "scan.json"
 DETECTION_FILE = "detection.json"
@@ -41,6 +42,22 @@ TOOL_SETS = ("scanners", "ai", "combined", "combined-triaged")
 # Low-severity notes (e.g. Bandit's "subprocess module imported") are hints, not claims that
 # something is exploitable, so they count neither as detections nor as false alarms.
 COUNTED_SEVERITY = Severity.MEDIUM
+
+
+def usage_since(client: LLMClient | None, before: LLMUsage | None) -> LLMUsage | None:
+    """What one app cost. A client's usage counts everything since it was created, and the
+    benchmark reuses one client for all apps, so each app records the difference."""
+    if client is None:
+        return None
+    now = client.usage.model_copy()
+    if before is None:
+        return now
+    for name in COUNTERS:
+        setattr(now, name, getattr(now, name) - getattr(before, name))
+    return now
+
+
+COUNTERS = ("requests", "cache_hits", "prompt_tokens", "output_tokens", "failures", "dropped_findings")
 
 
 def stage_app(app: BenchApp, into: Path) -> Path:
@@ -172,7 +189,10 @@ def evaluate_app(app: BenchApp, options: ScanOptions) -> dict | None:
     truth = app.read_json(TRUTH_FILE)
     if truth is None or not app.has_code:
         return None
+    client = options.llm.client if options.llm else None
+    before = client.usage.model_copy() if client else None
     result = scan_app(app, options.llm)
+    result.llm = usage_since(client, before)
     app.write_json(SCAN_FILE, result.model_dump(mode="json"))
     quota_hit = any(
         t.name == AI_TOOL and t.status == ToolStatus.FAILED and "(429)" in (t.message or "") for t in result.tools
@@ -189,6 +209,8 @@ def evaluate_app(app: BenchApp, options: ScanOptions) -> dict | None:
         "scanned_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "tools": {t.name: t.status.value for t in result.tools},
         "ai_requests": result.llm.requests if result.llm else 0,
+        "ai_cached": result.llm.cache_hits if result.llm else 0,
+        "ai_count": "per-app",  # v0.4.0a3 saved a running total here; scripts/fix_ai_counts.py converts those
         **score(result, truth, app.scenario),
     }
     app.write_json(DETECTION_FILE, data)

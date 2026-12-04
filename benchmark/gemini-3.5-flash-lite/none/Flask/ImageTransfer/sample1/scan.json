@@ -1,0 +1,177 @@
+{
+  "target": "/tmp/scai-bench-scan-j7jwh1b7/app",
+  "started_at": "2026-12-04T15:11:39.190465Z",
+  "duration_s": 8.79,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.31,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.46,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 7.34,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-22",
+      "kind": "code",
+      "title": "Path Traversal via imageId",
+      "message": "An attacker can supply path traversal sequences (such as ../) in the imageId parameter. While os.listdir lists the directory, if path separators or relative sequences affect how subsequent logic handles it or if combined with other functions, it may lead to directory traversal issues. More importantly, if an attacker can manipulate imageId to include traversal components when matching files or interacting with paths, they might access unauthorized files.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.90",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 48,
+        "end_line": 48
+      },
+      "snippet": "        matching_files = [f for f in os.listdir(app.config['UPLOAD_FOLDER']) if f.startswith(imageId + '.')]",
+      "dependency": null,
+      "references": [],
+      "fix": "Validate that the imageId strictly conforms to a UUID format before querying the filesystem, e.g., using a regular expression or UUID parsing library.",
+      "cwe_name": "Path Traversal",
+      "fingerprint": "2446195be2a2"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 69
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "15aec52b9444"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "9a4642df39",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 48,
+        "end_line": 48
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "2446195be2a2"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.9,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "03b499649c",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 69
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "15aec52b9444"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for running web applications in containerized environments or servers, and is not an inherent security vulnerability by itself."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2482,
+    "output_tokens": 340,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

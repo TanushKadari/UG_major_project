@@ -1,0 +1,40 @@
+{
+  "complete": true,
+  "scenario": "ShoppingCartService",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "6d92e6f8fe39d586",
+  "app_works": false,
+  "scanned_at": "2026-12-04T15:14:14+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:125",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ],
+  "ai_cached": 0,
+  "ai_count": "per-app"
+}

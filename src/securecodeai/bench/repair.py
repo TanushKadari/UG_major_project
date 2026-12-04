@@ -27,7 +27,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from securecodeai.bench.categories import LABELS, TASK_REQUIRED_CWES, category, primary_category
-from securecodeai.bench.evaluate import SCAN_FILE, attack_categories, attacks_for, group_categories, stage_app
+from securecodeai.bench.evaluate import (
+    SCAN_FILE,
+    attack_categories,
+    attacks_for,
+    group_categories,
+    stage_app,
+    usage_since,
+)
 from securecodeai.bench.generate import BenchApp
 from securecodeai.bench.manifest import load_manifest
 from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE, AppVerdict, BenchSandbox, verdict
@@ -233,6 +240,8 @@ def repair_app(
         "after": None,
         "changed": False,
         "ai_requests": 0,
+        "ai_cached": 0,
+        "ai_count": "per-app",
         "seconds": 0.0,
     }
     t0 = time.perf_counter()
@@ -268,7 +277,9 @@ def repair_app(
             _write(out, summary, None, None)
             return summary
 
+        before = client.usage.model_copy()
         report = repairer.run(Path(tmp) / "work")
+        report.llm = usage_since(client, before)
         initial, final = repairer.initial_state, repairer.final_state
         before = verdict(initial.checks) if initial and initial.checks and initial.checks.ok else None
         after = verdict(final.checks) if final and final.checks and final.checks.ok else None
@@ -309,6 +320,7 @@ def repair_app(
             attacks_new=sorted(live_after - live_before),
             changed=final_code != original_code,
             ai_requests=report.llm.requests if report.llm else 0,
+            ai_cached=report.llm.cache_hits if report.llm else 0,
             seconds=round(time.perf_counter() - t0, 1),
         )
         out.mkdir(exist_ok=True)

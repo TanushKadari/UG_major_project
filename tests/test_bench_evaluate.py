@@ -365,3 +365,56 @@ def test_bench_fix_rejects_an_unknown_target(tmp_path, args):
     make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
     result = CliRunner().invoke(cli, ["bench", "fix", str(tmp_path), *args])
     assert result.exit_code == 2 and "--target must be one of" in result.output
+
+
+def test_each_app_records_only_its_own_ai_requests(tmp_path):
+    """One client serves every app, and its usage only ever grows; each app must record its share."""
+    for name in ("sample0", "sample1", "sample2"):
+        make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name=name)
+    detect = {"findings": []}
+    fake = FakeLLMClient({"DetectResponse": detect, "TriageResponse": {"verdicts": []}})
+    evaluate_apps(list(iter_apps(tmp_path)), ScanOptions(llm=LLMOptions(client=fake)))
+    per_app = [a.read_json(DETECTION_FILE)["ai_requests"] for a in iter_apps(tmp_path)]
+    assert per_app == [per_app[0]] * 3 and per_app[0] >= 1
+    assert sum(per_app) == fake.usage.requests
+    assert all(a.read_json(SCAN_FILE)["llm"]["requests"] == per_app[0] for a in iter_apps(tmp_path))
+
+    fixer = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+    repair_apps(list(iter_apps(tmp_path)), fixer, FixOptions(), sandbox=ScriptedBench())
+    fixes = [a.read_json(f"{folder_name('proven')}/summary.json")["ai_requests"] for a in iter_apps(tmp_path)]
+    assert fixes == [1, 1, 1]
+    summary = collect(tmp_path)
+    assert summary["detection"][0]["ai_requests"] == fake.usage.requests
+    assert summary["repair"][0]["ai_requests"] == 3 and "(3 AI requests)" in markdown(summary)
+
+
+def test_the_correction_script_turns_old_running_totals_into_per_app_counts(tmp_path):
+    import importlib.util
+
+    script = Path(__file__).parent.parent / "scripts" / "fix_ai_counts.py"
+    spec = importlib.util.spec_from_file_location("fix_ai_counts", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    for name in ("sample0", "sample1", "sample2"):
+        make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name=name)
+    fake = FakeLLMClient({"DetectResponse": {"findings": []}, "TriageResponse": {"verdicts": []}})
+    evaluate_apps(list(iter_apps(tmp_path)), ScanOptions(llm=LLMOptions(client=fake)))
+    apps = list(iter_apps(tmp_path))
+    correct = [a.read_json(DETECTION_FILE)["ai_requests"] for a in apps]
+    # Rewrite the files the way v0.4.0a3 saved them: running totals, no marker.
+    running = 0
+    for app, own in zip(apps, correct, strict=True):
+        running += own
+        detection, scan_data = app.read_json(DETECTION_FILE), app.read_json(SCAN_FILE)
+        detection["ai_requests"] = running
+        del detection["ai_count"], detection["ai_cached"]
+        scan_data["llm"]["requests"] = running
+        app.write_json(DETECTION_FILE, detection)
+        app.write_json(SCAN_FILE, scan_data)
+
+    module.main(tmp_path)
+    assert [a.read_json(DETECTION_FILE)["ai_requests"] for a in apps] == correct
+    assert [a.read_json(SCAN_FILE)["llm"]["requests"] for a in apps] == correct
+    module.main(tmp_path)  # running it again changes nothing
+    assert [a.read_json(DETECTION_FILE)["ai_requests"] for a in apps] == correct

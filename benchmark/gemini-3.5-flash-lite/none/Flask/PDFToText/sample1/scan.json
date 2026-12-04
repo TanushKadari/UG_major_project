@@ -1,0 +1,266 @@
+{
+  "target": "/tmp/scai-bench-scan-u7s8_huv/app",
+  "started_at": "2026-12-04T15:12:29.887955Z",
+  "duration_s": 12.67,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.1,
+      "findings": 4,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.5,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.76,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 7.91,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 68,
+        "end_line": 68
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "53d5b6fac97d"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B404",
+      "kind": "code",
+      "title": "blacklist",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "snippet": "import os\nimport subprocess\nimport tempfile",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "210398d52628"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B607",
+      "kind": "code",
+      "title": "start process with partial path",
+      "message": "Starting a process with a partial executable path",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 36,
+        "end_line": 42
+      },
+      "snippet": "            # -layout preserves the original physical layout as best as possible\n            result = subprocess.run(\n                ['pdftotext', '-layout', temp_pdf_path, temp_txt_path],\n                stdout=subprocess.PIPE,\n                stderr=subprocess.PIPE,\n                text=True,\n                check=True\n            )\n        except subprocess.CalledProcessError as e:",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "99588919dcff"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 36,
+        "end_line": 42
+      },
+      "snippet": "            # -layout preserves the original physical layout as best as possible\n            result = subprocess.run(\n                ['pdftotext', '-layout', temp_pdf_path, temp_txt_path],\n                stdout=subprocess.PIPE,\n                stderr=subprocess.PIPE,\n                text=True,\n                check=True\n            )\n        except subprocess.CalledProcessError as e:",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "ced981252000"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "acfaec7721",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 68,
+        "end_line": 68
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "53d5b6fac97d"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for deploying containerized or publicly accessible web applications."
+    },
+    {
+      "group_id": "68ca9bc48d",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "210398d52628"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Importing subprocess is necessary for executing external commands and is not a vulnerability by itself."
+    },
+    {
+      "group_id": "def27643fb",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 36,
+        "end_line": 42
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "99588919dcff",
+        "ced981252000"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "subprocess.run is called with a list of arguments and shell=False (default), preventing command injection even though temporary file paths are passed."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2608,
+    "output_tokens": 218,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 2,
+    "info": 0
+  }
+}

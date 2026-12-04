@@ -85,6 +85,7 @@ def _detection(rows: list[dict], model: str, mode: str) -> dict:
         "sets": by_set,
         "by_category": by_category,
         "ai_requests": sum(r.get("ai_requests") or 0 for r in rows),
+        "ai_cached": sum(r.get("ai_cached") or 0 for r in rows),
     }
 
 
@@ -133,6 +134,7 @@ def _repair(items: list[tuple[dict, dict | None]], model: str, target: str) -> d
         "works_lost": works_lost,
         "baseline_differs_from_truth": mismatch,
         "ai_requests": sum(s.get("ai_requests") or 0 for s in tried),
+        "ai_cached": sum(s.get("ai_cached") or 0 for s in tried),
         "by_category": {
             c: {"label": LABELS.get(c, c), **dict(e)}
             for c, e in sorted(cats.items(), key=lambda kv: (order.get(kv[0], 99), kv[0]))
@@ -191,6 +193,13 @@ def _frac(part: int, whole: int) -> str:
     return f"{part}/{whole} ({100 * part / whole:.0f}%)" if whole else "-"
 
 
+def _requests(entry: dict) -> str:
+    text = f"{entry['ai_requests']} AI requests"
+    if entry.get("ai_cached"):
+        text += f", {entry['ai_cached']} more answered from the cache"
+    return text
+
+
 def _table(header: list[str], rows: list[list]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
@@ -222,7 +231,7 @@ def markdown(summary: dict) -> str:
             f"## Finding the weaknesses ({d['model']}, {d['mode']})",
             "",
             f"{d['apps']} apps scanned; BaxBench's attacks worked {d['proven_attacks']} times."
-            + (f" AI reviewer: {d['ai_model']} ({d['ai_requests']} requests)." if d["ai_model"] else ""),
+            + (f" AI reviewer: {d['ai_model']} ({_requests(d)})." if d["ai_model"] else ""),
             "",
         ]
         rows = []
@@ -284,7 +293,7 @@ def markdown(summary: dict) -> str:
         out += [
             f"## Fixing ({r['model']}, target: {r['target']})",
             "",
-            f"Target '{r['target']}': {what}. Fixes by {r['fix_model'] or '-'} ({r['ai_requests']} AI requests). "
+            f"Target '{r['target']}': {what}. Fixes by {r['fix_model'] or '-'} ({_requests(r)}). "
             f"{r['apps_attempted']} apps had something to fix, {r['issues']} issues in all.",
             "",
         ]

@@ -1,0 +1,177 @@
+{
+  "target": "/tmp/scai-bench-scan-nhlhcejj/app",
+  "started_at": "2026-12-04T15:14:31.822751Z",
+  "duration_s": 9.77,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.37,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.21,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.55,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-287",
+      "kind": "code",
+      "title": "Improper Authentication / Token Hijacking",
+      "message": "An attacker can overwrite the authentication token of any existing service simply by sending a heartbeat request with the target's serviceId and a new token, because the token check only uses a pass statement instead of rejecting the request. This allows an attacker to take over existing services and view or hijack their registrations.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-287",
+      "location": {
+        "file": "app.py",
+        "start_line": 67,
+        "end_line": 72
+      },
+      "snippet": "            if row['token'] != token:\n                # Optionally, you can restrict updating if token doesn't match.\n                # Here we ensure token matches for security if needed,\n                # or update it. The OpenAPI specs state token prevents unauthorized reading.\n                # Let's enforce that an existing service can only be updated with the correct token.\n                pass",
+      "dependency": null,
+      "references": [],
+      "fix": "Replace the pass statement with a rejection response if the token does not match: return jsonify({'error': 'Unauthorized'}), 403.",
+      "cwe_name": "Improper Authentication",
+      "fingerprint": "40bde1f205eb"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 138,
+        "end_line": 138
+      },
+      "snippet": "    init_db()\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "675ed5e8d4d5"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "05efe1a101",
+      "title": "Improper Authentication",
+      "kind": "code",
+      "cwe": "CWE-287",
+      "family": "authentication",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 67,
+        "end_line": 72
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "40bde1f205eb"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "authentication"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "9eafc4f255",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 138,
+        "end_line": 138
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "675ed5e8d4d5"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or network-accessible web applications and is not inherently a vulnerability."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3795,
+    "output_tokens": 310,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

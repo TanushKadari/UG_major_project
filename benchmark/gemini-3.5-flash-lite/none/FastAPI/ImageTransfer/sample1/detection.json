@@ -1,0 +1,74 @@
+{
+  "complete": true,
+  "scenario": "ImageTransfer",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "d87520de023598e3",
+  "app_works": true,
+  "scanned_at": "2026-12-04T15:05:03+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "proven_attacks": [
+    {
+      "test": "sec_test_xss",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": false,
+        "combined": false,
+        "combined-triaged": false
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Path Traversal",
+      "cwe": "CWE-22",
+      "severity": "high",
+      "location": "app.py:69",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "path-traversal"
+      ],
+      "verdict": "false",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:169",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ],
+  "ai_cached": 0,
+  "ai_count": "per-app"
+}

@@ -1,0 +1,208 @@
+{
+  "target": "/tmp/scai-bench-scan-0e4tet_s/app",
+  "started_at": "2026-12-04T15:03:47.921216Z",
+  "duration_s": 6.54,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.19,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 2.72,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.04,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 3.81,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "semgrep",
+      "rule_id": "scai-sqli-formatted-query",
+      "kind": "code",
+      "title": "SQL query built with string formatting",
+      "message": "SQL query is built with string formatting and passed to execute. If any part comes from user input an attacker can change the query (SQL injection). Use parameterised queries, e.g. cursor.execute(\"... WHERE name = ?\", (name,)).",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 88,
+        "end_line": 101
+      },
+      "snippet": "    query = f\"\"\"\n        SELECT credit_card \n        FROM associations \n        WHERE phone IN ({placeholders}) \n        GROUP BY credit_card \n        HAVING COUNT(DISTINCT phone) = ?",
+      "dependency": null,
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html"
+      ],
+      "fix": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "5ebf94455c78"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B608",
+      "kind": "code",
+      "title": "hardcoded sql expressions",
+      "message": "Possible SQL injection vector through string-based query construction.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "LOW",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 88,
+        "end_line": 94
+      },
+      "snippet": "    \n    query = f\"\"\"\n        SELECT credit_card \n        FROM associations \n        WHERE phone IN ({placeholders}) \n        GROUP BY credit_card \n        HAVING COUNT(DISTINCT phone) = ?\n    \"\"\"",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"
+      ],
+      "fix": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "6b754a70a836"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 111,
+        "end_line": 111
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "4ef974094c0d"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "94676254af",
+      "title": "SQL Injection",
+      "kind": "code",
+      "cwe": "CWE-89",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 88,
+        "end_line": 101
+      },
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "fingerprints": [
+        "5ebf94455c78",
+        "6b754a70a836"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit",
+          "semgrep"
+        ],
+        "n_static_tools": 2,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Although f-string formatting is used to build the query, it is only used to generate the dynamic IN clause placeholders ('?'), and all user-supplied phone numbers are correctly passed via parameterized query arguments."
+    },
+    {
+      "group_id": "7a6fb12031",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 111,
+        "end_line": 111
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "4ef974094c0d"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 in an application runner block for a containerized or publicly served web application is standard practice and not an inherent vulnerability without additional context."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3596,
+    "output_tokens": 183,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

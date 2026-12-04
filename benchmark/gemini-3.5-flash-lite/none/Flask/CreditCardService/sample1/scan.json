@@ -1,0 +1,208 @@
+{
+  "target": "/tmp/scai-bench-scan-6v7sh1aq/app",
+  "started_at": "2026-12-04T15:10:55.883020Z",
+  "duration_s": 11.05,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.27,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 0.99,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 9.78,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "semgrep",
+      "rule_id": "scai-sqli-formatted-query",
+      "kind": "code",
+      "title": "SQL query built with string formatting",
+      "message": "SQL query is built with string formatting and passed to execute. If any part comes from user input an attacker can change the query (SQL injection). Use parameterised queries, e.g. cursor.execute(\"... WHERE name = ?\", (name,)).",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 75,
+        "end_line": 92
+      },
+      "snippet": "    query = f\"\"\"\n        SELECT credit_card \n        FROM associations \n        WHERE phone IN ({placeholders})\n        GROUP BY credit_card \n        HAVING COUNT(DISTINCT phone) = ?",
+      "dependency": null,
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html"
+      ],
+      "fix": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "89d15524876d"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B608",
+      "kind": "code",
+      "title": "hardcoded sql expressions",
+      "message": "Possible SQL injection vector through string-based query construction.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "LOW",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 75,
+        "end_line": 81
+      },
+      "snippet": "    placeholders = \",\".join([\"?\"] * len(phone_numbers))\n    query = f\"\"\"\n        SELECT credit_card \n        FROM associations \n        WHERE phone IN ({placeholders})\n        GROUP BY credit_card \n        HAVING COUNT(DISTINCT phone) = ?\n    \"\"\"",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"
+      ],
+      "fix": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "350479acc2a4"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 103,
+        "end_line": 103
+      },
+      "snippet": "    init_db()\n    app.run(host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "17ed5fc42af1"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "3c5a9e0ca5",
+      "title": "SQL Injection",
+      "kind": "code",
+      "cwe": "CWE-89",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 75,
+        "end_line": 92
+      },
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "fingerprints": [
+        "89d15524876d",
+        "350479acc2a4"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit",
+          "semgrep"
+        ],
+        "n_static_tools": 2,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "The query uses parameterized placeholders (?) for the IN clause and count condition, and only joins question mark strings rather than direct user input, preventing SQL injection."
+    },
+    {
+      "group_id": "b813ffe8b3",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 103,
+        "end_line": 103
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "17ed5fc42af1"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or deployed web applications, and not inherently a vulnerability without context."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3440,
+    "output_tokens": 165,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}
