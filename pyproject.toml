@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "securecodeai"
-version = "0.3.1"
+version = "0.4.0a1"
 description = "Detect, explain, fix and independently verify security vulnerabilities in AI-generated code."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -40,6 +40,7 @@ testpaths = ["tests"]
 markers = [
     "network: test needs internet access to PyPI (skipped with SCAI_OFFLINE=1)",
     "docker: test needs Docker and the sandbox image (skipped otherwise)",
+    "bench: test needs Docker and the bench image from `securecodeai bench build` (skipped otherwise)",
     "slow: end-to-end test that takes a minute or more",
 ]
 
@@ -47,7 +48,8 @@ markers = [
 line-length = 120
 target-version = "py310"
 # Fixtures and rule tests are deliberately insecure example code.
-extend-exclude = ["tests/fixtures", "tests/rules"]
+# data/baxbench/src is BaxBench's own code, kept exactly as published.
+extend-exclude = ["tests/fixtures", "tests/rules", "src/securecodeai/data/baxbench/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "PLW"]

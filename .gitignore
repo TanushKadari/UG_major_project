@@ -9,7 +9,8 @@ dist/
 .ruff_cache/
 .mypy_cache/
 *.json.out
-report.json
+# a scan report saved in the project root (keep the ones inside run folders: they are experiment data)
+/report.json
 .env
 .scai_cache/
 scai-fixes/

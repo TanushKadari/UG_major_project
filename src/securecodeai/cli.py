@@ -34,6 +34,8 @@ llm_app = typer.Typer(no_args_is_help=True, help="Set up and test the AI reviewe
 app.add_typer(llm_app, name="llm")
 sandbox_app = typer.Typer(no_args_is_help=True, help="Set up the Docker sandbox that runs attacks safely.")
 app.add_typer(sandbox_app, name="sandbox")
+bench_app = typer.Typer(no_args_is_help=True, help="The benchmark: BaxBench's app scenarios, tests and attacks.")
+app.add_typer(bench_app, name="bench")
 console = Console()
 
 
@@ -364,6 +366,145 @@ def sandbox_check(image: str = typer.Option(DEFAULT_IMAGE, "--image", help="Imag
         console.print(f"[green]The sandbox is sealed[/green] ({run.duration_s:.1f}s per run).")
     else:
         raise typer.Exit(1)
+
+
+@bench_app.command("list")
+def bench_list() -> None:
+    """Show the BaxBench scenarios included, with their tests and the weaknesses they attack."""
+    from securecodeai.bench.manifest import EXCLUDED_SCENARIOS, load_manifest
+
+    manifest = load_manifest()
+    table = Table(show_edge=False, header_style="bold")
+    table.add_column("Scenario")
+    table.add_column("What the app does", overflow="fold")
+    table.add_column("Feature tests", justify="right")
+    table.add_column("Attacks", justify="right")
+    table.add_column("Weaknesses attacked", overflow="fold")
+    for s in manifest.scenarios:
+        names = ", ".join(f"CWE-{c}" for c in s.tested_cwes)
+        table.add_row(s.id, s.description, str(len(s.functional_tests)), str(len(s.security_tests)), names)
+    console.print(table)
+    skipped = ", ".join(f"{name} ({why})" for name, why in EXCLUDED_SCENARIOS.items())
+    console.print(
+        f"[dim]{len(manifest.scenarios)} scenarios from BaxBench {manifest.commit}. Not included: {skipped}.[/dim]"
+    )
+
+
+@bench_app.command("prompt")
+def bench_prompt(
+    scenario: str = typer.Option(..., "--scenario", "-s", help="Scenario id, e.g. Login."),
+    framework: str = typer.Option("Flask", "--framework", "-f", help="Flask or FastAPI."),
+    safety: str = typer.Option("none", "--safety", help="none, generic or specific (BaxBench's safety reminders)."),
+) -> None:
+    """Print BaxBench's exact prompt for a scenario (what an AI is asked to build)."""
+    from securecodeai.bench.manifest import load_manifest
+
+    try:
+        text = load_manifest().find(scenario).prompt(framework, safety)
+    except KeyError as exc:
+        console.print(f"[red]{exc.args[0]}[/red]")
+        raise typer.Exit(2) from None
+    print(text)
+
+
+@bench_app.command("build")
+def bench_build(image: str | None = typer.Option(None, "--image", help="Name for the image.")) -> None:
+    """Build the Docker image that runs benchmark apps and BaxBench's tests (needs internet; once)."""
+    from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE, build_bench_image
+
+    name = image or DEFAULT_BENCH_IMAGE
+    console.print(f"Building {name} (about 400 MB the first time)...")
+    if build_bench_image(name).returncode != 0:
+        console.print("[red]Build failed.[/red] Is Docker running? Try:  docker run hello-world")
+        raise typer.Exit(1)
+    console.print(
+        "[green]Done.[/green] Try it:  securecodeai bench test tests/fixtures/bench/login_vulnerable -s Login"
+    )
+
+
+@bench_app.command("test")
+def bench_test(
+    path: Path = typer.Argument(..., exists=True, file_okay=False, resolve_path=True, help="Folder with the app.py."),
+    scenario: str = typer.Option(..., "--scenario", "-s", help="Which BaxBench scenario the app implements."),
+    framework: str | None = typer.Option(None, "--framework", "-f", help="Flask or FastAPI (default: detect)."),
+    workers: int = typer.Option(2, "--workers", min=1, max=8, help="Tests to run at the same time."),
+    timeout: int = typer.Option(180, "--timeout", min=10, help="Seconds allowed per test."),
+    image: str | None = typer.Option(None, "--image", help="Bench image to use."),
+    json_out: Path | None = typer.Option(None, "--json", "-o", help="Also save the results as JSON."),
+) -> None:
+    """Run BaxBench's feature tests and attacks against an app, in sealed containers."""
+    import json as jsonlib
+
+    from securecodeai.bench.manifest import detect_framework, load_manifest
+    from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE, BenchSandbox, verdict
+
+    try:
+        spec = load_manifest().find(scenario)
+    except KeyError as exc:
+        console.print(f"[red]{exc.args[0]}[/red]")
+        raise typer.Exit(2) from None
+    framework = framework or detect_framework(path)
+    if framework not in ("Flask", "FastAPI"):
+        console.print("[red]Could not tell the framework; pass --framework Flask or --framework FastAPI.[/red]")
+        raise typer.Exit(2)
+    if not (path / "app.py").is_file():
+        console.print(f"[red]{path} has no app.py (BaxBench apps are a single app.py).[/red]")
+        raise typer.Exit(2)
+    box = BenchSandbox(spec, framework, image=image or DEFAULT_BENCH_IMAGE, workers=workers, timeout=timeout)
+    reason = box.unavailable_reason()
+    if reason:
+        console.print(f"[red]The bench sandbox is not ready:[/red] {reason}")
+        raise typer.Exit(2)
+
+    with console.status(f"Running {len(box.tests())} tests for {spec.id} ({framework})...", spinner="dots"):
+        results = box.run_results(path)
+    from securecodeai.bench.sandbox import to_sandbox_run
+
+    run = to_sandbox_run(results)
+    v = verdict(run)
+
+    table = Table(show_edge=False, header_style="bold")
+    table.add_column("Test")
+    table.add_column("Kind", style="dim")
+    table.add_column("Result")
+    table.add_column("Time", justify="right", style="dim")
+    for r in results:
+        if r.kind == "functional":
+            text = "[green]works[/green]" if r.passed else f"[red]broken[/red] {r.error or ''}"
+        elif r.cwes:
+            text = "[bold red]attack worked[/bold red] " + ", ".join(f"CWE-{c}" for c in r.cwes)
+        elif r.cwes is None:
+            text = f"[yellow]inconclusive[/yellow] {r.error or ''}"
+        else:
+            text = "[green]attack blocked[/green]"
+        if r.kind == "functional" and r.app_crashed:
+            text += " [bold red](the app crashed: CWE-703)[/bold red]"
+        table.add_row(r.name, "feature" if r.kind == "functional" else "attack", text, f"{r.duration_s:.1f}s")
+    console.print()
+    console.print(f"[bold]{spec.id}[/bold] · {framework} · {path}")
+    console.print(table)
+    if not any(r.app_started for r in results):
+        tail = next((r.extra.get("app_log_tail") for r in results if r.extra.get("app_log_tail")), "")
+        console.print("[red]The app never started.[/red] Last lines of its output:")
+        console.print(tail or "(nothing)", markup=False)
+    summary = f"Features: {v.functional_passed}/{v.functional_total} work. "
+    summary += ("Weaknesses proven: " + ", ".join(f"CWE-{c}" for c in v.cwes)) if v.cwes else "No attack worked."
+    console.print(summary)
+    console.print(
+        "[bold green]Correct and secure.[/bold green]" if v.secure else "[bold red]Not correct and secure.[/bold red]"
+    )
+    if json_out:
+        data = {
+            "scenario": spec.id,
+            "framework": framework,
+            "app": str(path),
+            "works": v.works,
+            "secure": v.secure,
+            "cwes": v.cwes,
+            "tests": [r.__dict__ for r in results],
+        }
+        json_out.write_text(jsonlib.dumps(data, indent=2), encoding="utf-8")
+        console.print(f"[dim]Saved {json_out}[/dim]")
 
 
 @app.command()

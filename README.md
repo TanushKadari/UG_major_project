@@ -2,7 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 3 (fix + verify) complete.** The benchmark comes next. See [Roadmap](#roadmap).
+> Status: **Phase 4 (benchmark) in progress: 4a done** (BaxBench's tests run in our sandbox). See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -174,6 +174,21 @@ folder, no root and no privileges (`securecodeai sandbox check` proves each of t
 Output in `scai-fixes/`: `report.json` (every attempt, gate and metric), `patches/` (one patch per
 verified fix), `patched/` (a copy with all verified fixes applied) and `all-fixes.patch`.
 
+## The benchmark (Phase 4)
+
+Built on [BaxBench](https://github.com/logic-star-ai/baxbench) (MIT): 25 app "orders" such as a
+login page, a forum or a file search, each with feature tests and real attacks written by
+security experts. They run inside a sealed Docker container, one fresh container per test.
+
+```bash
+securecodeai bench build                    # once
+securecodeai bench list                     # the scenarios and the weaknesses they attack
+securecodeai bench prompt -s Login          # BaxBench's exact prompt for an AI
+securecodeai bench test tests/fixtures/bench/login_vulnerable -s Login
+```
+
+Details, and why the bench container differs from the Phase 3 sandbox: [docs/phase4-notes.md](docs/phase4-notes.md).
+
 ## How it works
 
 ```
@@ -210,22 +225,27 @@ src/securecodeai/
   correlation.py     evidence levels + signals
   groundtruth.py     recall / precision against expected issues
   report.py          terminal output
-  cli.py             `securecodeai` command (scan, fix, tools, llm check, sandbox)
+  cli.py             `securecodeai` command (scan, fix, tools, llm check, sandbox, bench)
   requirements.py    requirements*.txt parsing
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
   llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
   fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
+  bench/             Phase 4: BaxBench manifest and the bench sandbox
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
-  data/              popular package names; sandbox/ = Dockerfile + isolation probe
+  data/              popular package names; sandbox/ = Dockerfile + isolation probe;
+                     baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest
 tests/
   fixtures/vuln_flask_app/   planted vulnerabilities + expected.json (ground truth)
   fixtures/safe_flask_app/   same app written safely (false-positive check)
   fixtures/vuln_flask_app_checks/  one attack per planted bug + "still works" checks
   fix_oracle.py              scripted textbook fixes (and bad fixes) for offline Phase 3 tests
+  fixtures/bench/            reference BaxBench apps, each written badly and well
   rules/                     Semgrep rule tests ("ruleid" / "ok" annotations)
+scripts/make_baxbench_manifest.py  rebuilds data/baxbench/manifest.json (Python 3.12+)
 docs/design-notes.md         Phase 1 decisions and gotchas
 docs/phase2-notes.md         Phase 2 decisions: AI reviewer, triage, evidence levels
 docs/phase3-notes.md         Phase 3 decisions: gates, sandbox, attack checks, metrics
+docs/phase4-notes.md         Phase 4 decisions: BaxBench, the bench sandbox, reference apps
 .env.example                 template for your local .env (API key, model)
 ```
 
@@ -236,6 +256,7 @@ pytest                       # all tests; no API key or internet needed (the AI 
 SCAI_OFFLINE=1 pytest        # also skip the PyPI tests
 pytest -m "not slow"         # skip the two-minute end-to-end fix run
 pytest -m docker             # sandbox tests (after `securecodeai sandbox build`)
+pytest -m bench              # BaxBench reference apps (after `securecodeai bench build`)
 semgrep --test --config src/securecodeai/rules/semgrep tests/rules   # rule tests only
 ruff check src tests && ruff format src tests
 ```
@@ -274,7 +295,7 @@ ruff check src tests && ruff format src tests
 | 1 | Scanner layer: Bandit, Semgrep rules, pip-audit, package checker, grouping, CLI | done |
 | 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
 | 3 | Docker sandbox, fix generator, verification gates | done |
-| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | next |
+| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | in progress (4a done) |
 | 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
 | 6 | API / dashboard / GitHub Action, report | |
 
