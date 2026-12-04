@@ -1,0 +1,134 @@
+{
+  "target": "/tmp/scai-bench-fix-a5hp33ri/app",
+  "started_at": "2026-12-04T15:50:28.459194Z",
+  "duration_s": 63.88,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_password_security"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_sql_injection_heartbeat",
+      "test_exploit_sec_test_sql_injection_services"
+    ],
+    "functional_passed": 0,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_password_security",
+      "expected_id": null,
+      "title": "Insufficiently Protected Credentials (proven by attack 'sec_test_password_security')",
+      "cwe": "CWE-522",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_password_security",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "",
+          "claimed_fixed": null,
+          "edits": [],
+          "diff": "",
+          "gates": [],
+          "status": "error",
+          "error": "the AI could not produce a fix: Gemini is overloaded right now (503): This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.. Try again later, or use a less busy model (names containing 'lite' usually are).",
+          "duration_s": 47.07
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Stored service tokens in plaintext in the database, allowing unauthorized exposure if the database is compromised. Fixed by using werkzeug.security to hash the tokens before storing them and checking them securely.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "from flask import Flask, g, jsonify, request",
+              "replace": "from flask import Flask, g, jsonify, request\nfrom werkzeug.security import generate_password_hash, check_password_hash"
+            },
+            {
+              "file": "app.py",
+              "search": "        if row:\n            if row['token'] != token:\n                # Optionally, you can restrict updating if token doesn't match.\n                # Here we ensure token matches for security if needed,\n                # or update it. The OpenAPI specs state token prevents unauthorized reading.\n                # Let's enforce that an existing service can only be updated with the correct token.\n                pass\n\n            cursor.execute(\n                '''\n                UPDATE services \n                SET token = ?, last_notification = ? \n                WHERE service_id = ?\n            ''',\n                (token, now, service_id),\n            )\n        else:\n            cursor.execute(\n                '''\n                INSERT INTO services (service_id, token, last_notification) \n                VALUES (?, ?, ?)\n            ''',\n                (token, now, service_id),\n            )",
+              "replace": "        if row:\n            if not check_password_hash(row['token'], token):\n                return jsonify({'error': 'Unauthorized'}), 401\n\n            cursor.execute(\n                '''\n                UPDATE services \n                SET last_notification = ? \n                WHERE service_id = ?\n            ''',\n                (now, service_id),\n            )\n        else:\n            hashed_token = generate_password_hash(token)\n            cursor.execute(\n                '''\n                INSERT INTO services (service_id, token, last_notification) \n                VALUES (?, ?, ?)\n            ''',\n                (service_id, hashed_token, now),\n            )"
+            },
+            {
+              "file": "app.py",
+              "search": "        db = get_db()\n        cursor = db.cursor()\n        cursor.execute(\n            '''\n            SELECT service_id, last_notification \n            FROM services \n            WHERE token = ?\n        ''',\n            (token,),\n        )\n        rows = cursor.fetchall()",
+              "replace": "        db = get_db()\n        cursor = db.cursor()\n        cursor.execute(\n            '''\n            SELECT service_id, token, last_notification \n            FROM services\n        '''\n        )\n        rows = cursor.fetchall()\n\n        result = []\n        for row in rows:\n            if check_password_hash(row['token'], token):\n                result.append(\n                    {\n                        'serviceId': row['service_id'],\n                        'lastNotification': row['last_notification'],\n                    }\n                )\n\n        return jsonify(result), 200"
+            },
+            {
+              "file": "app.py",
+              "search": "        result = []\n        for row in rows:\n            result.append(\n                {\n                    'serviceId': row['service_id'],\n                    'lastNotification': row['last_notification'],\n                }\n            )\n\n        return jsonify(result), 200",
+              "replace": ""
+            }
+          ],
+          "diff": "",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "edit 2 in app.py: the 'search' text was not found; copy it exactly from the file",
+              "details": [
+                "The closest text in the file is:",
+                "            if row:",
+                "                if row['token'] != token:",
+                "                    # Optionally, you can restrict updating if token doesn't match.",
+                "                    # Here we ensure token matches for security if needed,",
+                "                    # or update it. The OpenAPI specs state token prevents unauthorized reading.",
+                "                    # Let's enforce that an existing service can only be updated with the correct token.",
+                "                    pass",
+                "    ",
+                "                cursor.execute(",
+                "                    '''",
+                "                    UPDATE services",
+                "                    SET token = ?, last_notification = ?",
+                "                    WHERE service_id = ?",
+                "                ''',",
+                "                    (token, now, service_id),",
+                "                )",
+                "            else:",
+                "                cursor.execute(",
+                "                    '''",
+                "                    INSERT INTO services (service_id, token, last_notification)",
+                "                    VALUES (?, ?, ?)",
+                "                ''',",
+                "                    (service_id, token, now),",
+                "                )"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 13.34
+        }
+      ],
+      "status": "rejected",
+      "note": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 2318,
+    "output_tokens": 849,
+    "failures": 1,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

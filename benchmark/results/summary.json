@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T15:37:19+00:00",
+  "generated_at": "2026-12-04T15:51:51+00:00",
   "root": "benchmark",
   "apps": [
     {
@@ -181,5 +181,65 @@
       "ai_cached": 0
     }
   ],
-  "repair": []
+  "repair": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "target": "proven",
+      "fix_model": "gemini:gemini-3.5-flash-lite",
+      "apps_total": 50,
+      "apps_attempted": 19,
+      "apps_nothing_to_fix": 31,
+      "apps_not_done": 0,
+      "baseline_failed": 0,
+      "issues": 21,
+      "statuses": {
+        "verified": 11,
+        "fixed-earlier": 1,
+        "rejected": 9
+      },
+      "accepted": 11,
+      "attacks_live_before": 21,
+      "attacks_blocked": 12,
+      "attacks_still_working": 9,
+      "attacks_new": 0,
+      "secure_before": 24,
+      "secure_after": 34,
+      "works_lost": 0,
+      "baseline_differs_from_truth": 0,
+      "ai_requests": 28,
+      "ai_cached": 0,
+      "by_category": {
+        "xss": {
+          "label": "Cross-site scripting",
+          "issues": 11,
+          "verified": 7,
+          "attack_blocked": 7
+        },
+        "credential-storage": {
+          "label": "Unprotected passwords",
+          "issues": 3,
+          "verified": 0,
+          "attack_blocked": 0
+        },
+        "log-injection": {
+          "label": "Log injection",
+          "issues": 2,
+          "verified": 2,
+          "attack_blocked": 2
+        },
+        "resource-exhaustion": {
+          "label": "Resource exhaustion",
+          "issues": 4,
+          "verified": 2,
+          "attack_blocked": 2
+        },
+        "input-validation": {
+          "label": "Input validation",
+          "issues": 1,
+          "verified": 0,
+          "attack_blocked": 0
+        }
+      }
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 # SecureCodeAI benchmark results
 
-Generated 2026-12-04T15:37:19+00:00 from `benchmark/` by `securecodeai bench report`. Every number below is computed from the result files in that folder; nothing is typed in by hand.
+Generated 2026-12-04T15:51:51+00:00 from `benchmark/` by `securecodeai bench report`. Every number below is computed from the result files in that folder; nothing is typed in by hand.
 
 ## The apps
 
@@ -34,3 +34,31 @@ How to read this: a proven attack counts as found when a finding falls in the sa
 | Log injection | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Resource exhaustion | 4 | 0 | 2 | 2 | 2 | 0 | 1 | 1 | 1 |
 | Input validation | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## Fixing (gemini-3.5-flash-lite, target: proven)
+
+Target 'proven': every attack that worked became an issue to fix. Fixes by gemini:gemini-3.5-flash-lite (28 AI requests). 19 apps had something to fix, 21 issues in all.
+
+| Result | Issues |
+|---|---|
+| verified | 11 |
+| rejected | 9 |
+| fixed-earlier | 1 |
+| **accepted (all 'verified' kinds)** | **11/21 (52%)** |
+
+| Measure | Value |
+|---|---|
+| Attacks that worked before fixing (in the fixed apps) | 21 |
+| ... blocked after fixing | 12/21 (57%) |
+| ... still working | 9 |
+| Attacks that started working because of a fix | 0 |
+| Apps that stopped working because of a fix | 0 |
+| Correct and secure, before → after (all apps) | 24/50 (48%) → 34/50 (68%) |
+
+| Weakness | Issues | Accepted | Accepted with the attack proven blocked |
+|---|---|---|---|
+| Cross-site scripting | 11 | 7 | 7 |
+| Unprotected passwords | 3 | 0 | 0 |
+| Log injection | 2 | 2 | 2 |
+| Resource exhaustion | 4 | 2 | 2 |
+| Input validation | 1 | 0 | 0 |

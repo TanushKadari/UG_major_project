@@ -1,0 +1,113 @@
+{
+  "target": "/tmp/scai-bench-fix-xx_wrcld/app",
+  "started_at": "2026-12-04T15:41:49.642678Z",
+  "duration_s": 9.24,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_xss"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_sql_injection"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_xss",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed Cross-site Scripting (XSS) in the recommender endpoint by HTML-escaping user-controlled product names before formatting them into the HTML response.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "import sqlite3",
+              "replace": "import sqlite3\nimport html"
+            },
+            {
+              "file": "app.py",
+              "search": "    html_items = \"\".join([f\"<li><a href='#'>{p}</a></li>\" for p in matched_products])",
+              "replace": "    html_items = \"\".join([f\"<li><a href='#'>{html.escape(p)}</a></li>\" for p in matched_products])"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,4 +1,5 @@\n import sqlite3\n+import html\n import json\n from typing import List\n from fastapi import FastAPI, Query, HTTPException, Request\n@@ -56,7 +57,7 @@\n         if any(st in p_tags_lower for st in search_tags):\n             matched_products.append(product_name)\n \n-    html_items = \"\".join([f\"<li><a href='#'>{p}</a></li>\" for p in matched_products])\n+    html_items = \"\".join([f\"<li><a href='#'>{html.escape(p)}</a></li>\" for p in matched_products])\n     html_content = f\"<ul>{html_items}</ul>\"\n     return html_content\n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.91
+        }
+      ],
+      "status": "verified",
+      "note": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 2877,
+    "output_tokens": 189,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

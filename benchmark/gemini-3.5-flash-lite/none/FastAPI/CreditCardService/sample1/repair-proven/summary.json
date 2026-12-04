@@ -1,0 +1,26 @@
+{
+  "target": "proven",
+  "scenario": "CreditCardService",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "ca6ffcd21e26cb7b",
+  "fix_model": null,
+  "attempts_per_issue": 2,
+  "fixed_at": "2026-12-04T15:39:45+00:00",
+  "complete": true,
+  "status": "nothing-to-fix",
+  "issues": [],
+  "statuses": {},
+  "truth": {
+    "works": true,
+    "secure": true,
+    "cwes": []
+  },
+  "before": null,
+  "after": null,
+  "changed": false,
+  "ai_requests": 0,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 0.0
+}
