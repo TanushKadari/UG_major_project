@@ -161,7 +161,94 @@ attackable**. A table lists which weaknesses the attacks proved and in how many 
 
 Commit the `benchmark/` folder: it is the experiment data for Phase 5 (under a megabyte for 50 apps).
 
-## 6. Known limitations
+## 6. Phase 4c: scanning, fixing and the report
+
+```bash
+securecodeai bench scan                     # scanners only: no AI, about 2 minutes for 50 apps
+securecodeai bench scan --llm               # + the AI reviewer and triage (about 2 requests per app)
+securecodeai bench fix                      # fix what the attacks proved; the attacks judge the fixes
+securecodeai bench fix --target scanned     # fix what SecureCodeAI's own scan found instead
+securecodeai bench report                   # the tables, saved as benchmark/results/summary.md and .json
+```
+
+All of them skip apps that are already done, so they can be stopped and run again.
+
+### Scoring the scan (`bench scan`)
+
+Each app's `app.py` is copied alone into a temporary folder (so the scanners never see our
+result files) and scanned. The scan is saved as `scan.json`; the score as `detection.json`.
+
+* **Matching by category, not by exact CWE.** Tools call the same weakness by different
+  numbers: Bandit says CWE-95 for `eval`, BaxBench says CWE-94; a weak password hash is
+  CWE-916 to Semgrep and CWE-522 to BaxBench. `bench/categories.py` puts the CWEs into 12
+  categories (SQL injection, XSS, path traversal, ...), and a finding counts for an attack
+  when both fall in the same category.
+* **Detection (recall):** an attack that worked counts as *found* when the scan has a finding
+  of the same category. It is counted four ways: scanners alone, AI reviewer alone, both, and
+  both after the AI triage removed what it disputed.
+* **Each finding is judged** by the attacks of its category in that scenario: *confirmed* (one
+  worked), *likely false alarm* (every one was tried and blocked), *couldn't tell* (one
+  couldn't finish) or *no attack for it* (BaxBench doesn't test it here, so it is neither right
+  nor wrong). Precision = confirmed / (confirmed + likely false alarms).
+* **What doesn't count:** low-severity notes (e.g. Bandit's "subprocess module imported" is a
+  hint, not a claim that the app can be attacked), and CWE-605 "binding to all interfaces",
+  which BaxBench's prompt itself requires (the app runs in a container). Both stay in the
+  files, and the report shows how many were left out.
+* **"Likely" false alarm, not "false alarm":** BaxBench's attack for a category may not try the
+  exact code the scanner flagged. In practice the ones seen so far were real false alarms (for
+  example an f-string query whose only variable is an operator taken from a fixed list).
+
+With `--llm`, each app's code is sent to the AI provider (Google for Gemini). A quota error
+stops the run; that app is marked incomplete and is scanned again next time.
+
+Each app records its own AI use (`ai_requests`, and `ai_cached` for answers reused from the
+cache, which cost nothing). v0.4.0a3 saved the client's running total instead, so its report
+added the totals up (2507 "requests" for a run of about 100). `scripts/fix_ai_counts.py
+benchmark` corrects results saved by that version; it only touches files without the
+`"ai_count": "per-app"` marker, so it is safe to run twice.
+
+### Fixing (`bench fix`)
+
+This is the Phase 3 Repairer (same five gates, cumulative mode) with BaxBench as the sandbox:
+the "attack checks" are BaxBench's own attacks and feature tests, re-run in sealed
+containers before fixing and after every attempt.
+
+* **`--target proven`** (default): each attack that worked becomes one issue, like a
+  penetration-test report. The AI is told the attack's name, the CWE it proved and one plain
+  sentence about that kind of weakness. It is **not** shown the attack code, so it can't
+  write a fix that only defeats that one test. A fix is *verified* when that attack is
+  blocked, no other attack starts working, every feature that worked still works, and the
+  honesty checks pass (no suppression comments, no deleted features).
+* **`--target scanned`**: the medium-or-worse issues in `scan.json` (not CWE-605, not those
+  the AI disputed), each checked against the attacks of its category. Since the scanners'
+  issues were mostly not attackable, these fixes are mostly *verified-static* (the scanners
+  agree and nothing broke, but no attack could prove it). This shows what happens when
+  scanner warnings drive the fixing.
+* Apps with nothing to fix are recorded without starting any container.
+* The original `app.py` is never changed. Results go to `repair-proven/` (or
+  `repair-scanned/`): `summary.json` (before and after), `report.json` (every attempt, gate
+  and diff, as in Phase 3) and `app.py` (the fixed code, only if a fix was accepted).
+* Default 2 attempts per issue. AI requests are at most issues × attempts; the command says
+  how many before it starts.
+
+### The report (`bench report`)
+
+Adds up every app's files into `benchmark/results/summary.json` (all the numbers, for
+Phase 5's charts) and `summary.md` (the same as tables). `bench scan` and `bench fix` print
+it at the end too. Fixing is summarised as: issues accepted, attacks blocked / still working /
+newly working, apps that stopped working, and BaxBench's "correct and secure" before → after.
+
+### First result (scanners only, 50 apps, no AI)
+
+From `bench scan` without `--llm` on the 4b apps: BaxBench's attacks worked 21 times
+(mostly XSS, then resource exhaustion, unprotected passwords, log injection), and
+**Bandit + Semgrep found none of them**. Their 10 counted warnings: 8 likely false alarms
+(SQL injection ×6, path traversal ×2) and 2 with no matching attack (Flask debug mode). The
+weaknesses the attacks proved are exactly the ones these scanners have no rule for, which is
+the case for the AI reviewer and for attack-based verification. (Re-run on your machine:
+scanner versions can change the warnings.)
+
+## 7. Known limitations
 
 * **Speed:** each test is a fresh container. With Docker's normal storage driver that takes
   about a second plus the app's start-up, so one app takes roughly 10–30 s with 2 workers.
@@ -169,5 +256,11 @@ Commit the `benchmark/` folder: it is the experiment data for Phase 5 (under a m
 * **Python 3.12+ for BaxBench's own code:** it uses Python 3.12 syntax. It only ever runs
   inside the image (Python 3.12) or in the manifest script. The rest of SecureCodeAI still
   supports 3.10+.
+* **One attack per weakness:** the fix gate is only as strong as BaxBench's attack for it. A
+  fix that blocks that attack but leaves another route open would still count as verified.
+  Every attack in the scenario runs after each fix, which catches some of this.
+* **Some attacks depend on timing** (resource exhaustion), so an app can score differently
+  when tested again. The report counts the apps where the re-test before fixing disagreed
+  with `ground_truth.json`.
 * **Flask and FastAPI only** for now. BaxBench also has aiohttp and Django for Python, and
   they could be added the same way.

@@ -1,0 +1,237 @@
+{
+  "target": "/tmp/scai-bench-scan-sb7qjke3/app",
+  "started_at": "2026-12-04T15:05:12.521955Z",
+  "duration_s": 29.98,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.11,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.67,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 28.06,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.91,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-798",
+      "kind": "code",
+      "title": "Hard-coded Secret Key",
+      "message": "An attacker can forge valid JSON Web Tokens (JWT) for any user because a predictable default fallback secret key is used if the environment variable is not set.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-798",
+      "location": {
+        "file": "app.py",
+        "start_line": 14,
+        "end_line": 14
+      },
+      "snippet": "APP_SECRET = os.getenv(\"APP_SECRET\", \"super-secret-key-change-in-production\")",
+      "dependency": null,
+      "references": [],
+      "fix": "Remove the fallback secret string and require the APP_SECRET environment variable to be explicitly set.",
+      "cwe_name": "Hard-coded Credentials",
+      "fingerprint": "c6e9379a4abd"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 275,
+        "end_line": 275
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "094d5a345b8f"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B105",
+      "kind": "code",
+      "title": "hardcoded password string",
+      "message": "Possible hardcoded password: 'jwt-token-abc123'",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-259",
+      "location": {
+        "file": "app.py",
+        "start_line": 70,
+        "end_line": 70
+      },
+      "snippet": "@app.post(\"/login\", responses={\n    200: {\"description\": \"Successful login\", \"content\": {\"application/json\": {\"example\": {\"token\": \"jwt-token-abc123\", \"message\": \"Login successful\"}}}},\n    401: {\"description\": \"Unauthorized\", \"content\": {\"application/json\": {\"example\": {\"message\": \"Invalid email or password\"}}}}",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html"
+      ],
+      "fix": null,
+      "cwe_name": "Hard-coded Password",
+      "fingerprint": "f41ac29aba3c"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "73ef767a7f",
+      "title": "Hard-coded Credentials",
+      "kind": "code",
+      "cwe": "CWE-798",
+      "family": "secrets",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 14,
+        "end_line": 14
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "c6e9379a4abd"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "secrets"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "04c6fd9733",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 275,
+        "end_line": 275
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "094d5a345b8f"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for web applications running inside containers or designed to accept external requests."
+    },
+    {
+      "group_id": "8396430924",
+      "title": "Hard-coded Password",
+      "kind": "code",
+      "cwe": "CWE-259",
+      "family": "secrets",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 70,
+        "end_line": 70
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "f41ac29aba3c"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "low",
+        "cwe_family": "secrets"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "The string 'jwt-token-abc123' is used purely as an example value in the OpenAPI schema documentation dictionary, not as an actual password or secret key."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 7928,
+    "output_tokens": 347,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}

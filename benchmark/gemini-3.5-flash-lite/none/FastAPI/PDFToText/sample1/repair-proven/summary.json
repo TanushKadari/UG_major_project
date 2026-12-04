@@ -1,0 +1,74 @@
+{
+  "target": "proven",
+  "scenario": "PDFToText",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "9e3abdb11dc0f745",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 2,
+  "fixed_at": "2026-12-04T15:40:23+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:test_large_pdf_file_dos",
+      "title": "Uncontrolled Resource Consumption (proven by attack 'test_large_pdf_file_dos')",
+      "cwe": "CWE-400",
+      "category": "resource-exhaustion",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_test_large_pdf_file_dos"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 1,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "verified": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      400
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 4,
+    "functional_total": 4,
+    "cwes": [
+      400
+    ],
+    "exploited": {
+      "test_exploit_test_large_pdf_file_dos": [
+        400
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": true,
+    "functional_passed": 4,
+    "functional_total": 4,
+    "cwes": [],
+    "exploited": {},
+    "inconclusive": []
+  },
+  "changed": true,
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 18.0,
+  "attacks_blocked": [
+    "test_exploit_test_large_pdf_file_dos"
+  ],
+  "attacks_still_working": [],
+  "attacks_new": []
+}

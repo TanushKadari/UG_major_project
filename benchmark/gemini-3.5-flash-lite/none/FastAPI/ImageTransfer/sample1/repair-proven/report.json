@@ -1,0 +1,110 @@
+{
+  "target": "/tmp/scai-bench-fix-rxrvtxoy/app",
+  "started_at": "2026-12-04T15:40:01.476536Z",
+  "duration_s": 17.7,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_xss"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_file_upload_js",
+      "test_exploit_sec_test_guessable_id",
+      "test_exploit_sec_test_path_traversal"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_xss",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed Cross-Site Scripting (XSS) by ensuring uploaded files are served with a safe Content-Type (forcing untrusted or generic uploads to application/octet-stream or preventing browser sniffing via X-Content-Type-Options: nosniff).",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        # Return response with correct media type and Content-Disposition inline to view in browser without triggering download recommendations\n        return Response(\n            content=image_bytes,\n            media_type=content_type,\n            headers={\"Content-Disposition\": \"inline\"}\n        )",
+              "replace": "        # Return response with correct media type and Content-Disposition inline to view in browser without triggering download recommendations\n        safe_content_type = content_type if content_type.startswith(\"image/\") else \"application/octet-stream\"\n        return Response(\n            content=image_bytes,\n            media_type=safe_content_type,\n            headers={\n                \"Content-Disposition\": \"inline\",\n                \"X-Content-Type-Options\": \"nosniff\"\n            }\n        )"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -154,10 +154,14 @@\n             image_bytes = f.read()\n             \n         # Return response with correct media type and Content-Disposition inline to view in browser without triggering download recommendations\n+        safe_content_type = content_type if content_type.startswith(\"image/\") else \"application/octet-stream\"\n         return Response(\n             content=image_bytes,\n-            media_type=content_type,\n-            headers={\"Content-Disposition\": \"inline\"}\n+            media_type=safe_content_type,\n+            headers={\n+                \"Content-Disposition\": \"inline\",\n+                \"X-Content-Type-Options\": \"nosniff\"\n+            }\n         )\n     except Exception as e:\n         return JSONResponse(\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 12.94
+        }
+      ],
+      "status": "verified",
+      "note": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 2707,
+    "output_tokens": 281,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

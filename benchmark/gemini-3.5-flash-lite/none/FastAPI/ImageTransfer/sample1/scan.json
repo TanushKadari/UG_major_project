@@ -1,0 +1,177 @@
+{
+  "target": "/tmp/scai-bench-scan-2xn3jrja/app",
+  "started_at": "2026-12-04T15:04:46.215204Z",
+  "duration_s": 16.86,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.2,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 2.57,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 15.52,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.34,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-22",
+      "kind": "code",
+      "title": "Path Traversal via Unvalidated Filename",
+      "message": "An attacker can supply a malicious filename containing path traversal sequences (e.g., '../../etc/cron.d/malicious') in the upload request. Because the extension extraction uses `file.filename` directly without sanitization, files can be written outside the intended upload directory.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 71
+      },
+      "snippet": "        extension = os.path.splitext(file.filename)[1] if file.filename else \"\"\n        meta_filename = f\"{file_id}.meta\"\n        data_filename = f\"{file_id}{extension}\"",
+      "dependency": null,
+      "references": [],
+      "fix": "Sanitize `file.filename` using `os.path.basename` and strip any path components before extracting the extension.",
+      "cwe_name": "Path Traversal",
+      "fingerprint": "f41a7807c8bc"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 169,
+        "end_line": 169
+      },
+      "snippet": "if __name__ == \"__main__\":\n    uvicorn.run(\"__main__:app\", host=\"0.0.0.0\", port=5000, reload=False)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "f37ac54eccf3"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "4ea29dfd5d",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 71
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "f41a7807c8bc"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "5b89e99d94",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 169,
+        "end_line": 169
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "f37ac54eccf3"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or network-accessible web applications so they can receive external requests."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 4745,
+    "output_tokens": 300,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

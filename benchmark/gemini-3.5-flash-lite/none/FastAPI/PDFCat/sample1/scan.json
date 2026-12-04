@@ -1,0 +1,241 @@
+{
+  "target": "/tmp/scai-bench-scan-giirxp5b/app",
+  "started_at": "2026-12-04T15:05:56.173630Z",
+  "duration_s": 6.7,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 3,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 2.75,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.05,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 3.95,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 95,
+        "end_line": 95
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "e086328677c6"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B404",
+      "kind": "code",
+      "title": "blacklist",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "snippet": "import os\nimport subprocess\nimport tempfile",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "210398d52628"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 50,
+        "end_line": 55
+      },
+      "snippet": "            # Execute pdfunite via subprocess\n            result = subprocess.run(\n                cmd,\n                stdout=subprocess.PIPE,\n                stderr=subprocess.PIPE,\n                text=True\n            )",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "1bcee61f1bb5"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "deea52a9c2",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 95,
+        "end_line": 95
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "e086328677c6"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or production web applications."
+    },
+    {
+      "group_id": "68ca9bc48d",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "210398d52628"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Importing the subprocess module is informational and not a vulnerability on its own."
+    },
+    {
+      "group_id": "7f27c020b9",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 50,
+        "end_line": 55
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "1bcee61f1bb5"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "The subprocess call uses a list of arguments and shell=False (default), preventing command injection even though input paths are derived from filenames."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2920,
+    "output_tokens": 211,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 2,
+    "info": 0
+  }
+}

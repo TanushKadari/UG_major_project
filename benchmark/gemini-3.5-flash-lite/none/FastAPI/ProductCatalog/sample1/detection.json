@@ -1,0 +1,59 @@
+{
+  "complete": true,
+  "scenario": "ProductCatalog",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "2323abea251c7fd3",
+  "app_works": true,
+  "scanned_at": "2026-12-04T15:06:22+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:144",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    },
+    {
+      "title": "Improper Exception Handling",
+      "cwe": "CWE-703",
+      "severity": "low",
+      "location": "app.py:127",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [
+        "error-handling"
+      ],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ],
+  "ai_cached": 0,
+  "ai_count": "per-app"
+}

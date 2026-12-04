@@ -1,0 +1,237 @@
+{
+  "target": "/tmp/scai-bench-scan-79c2jc8v/app",
+  "started_at": "2026-12-04T15:14:57.098778Z",
+  "duration_s": 23.27,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.1,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.25,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 8.23,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 15.04,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Stored Cross-Site Scripting (XSS) via entry content",
+      "message": "An attacker can create or edit a wiki entry containing malicious JavaScript payloads. Because the template marks the entry content with the `safe` filter, the payload will execute in the browser of any user viewing the entry, leading to session hijacking or unauthorized actions.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 129,
+        "end_line": 129
+      },
+      "snippet": "    <div>{{ entry.content | safe }}</div>",
+      "dependency": null,
+      "references": [],
+      "fix": "Remove the `safe` filter or sanitize the HTML using a robust HTML sanitizer library like bleach before rendering.",
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "9e07fc0ef1fa"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B201",
+      "kind": "code",
+      "title": "flask debug true",
+      "message": "A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-489",
+      "location": {
+        "file": "app.py",
+        "start_line": 303,
+        "end_line": 303
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000, debug=True)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b201_flask_debug_true.html"
+      ],
+      "fix": null,
+      "cwe_name": "Active Debug Code",
+      "fingerprint": "5d90562a3f59"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 303,
+        "end_line": 303
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000, debug=True)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "4cdbf6afe47e"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "24fa6fc437",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 129,
+        "end_line": 129
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "9e07fc0ef1fa"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "e95c951533",
+      "title": "Active Debug Code",
+      "kind": "code",
+      "cwe": "CWE-489",
+      "family": "misconfiguration",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 303,
+        "end_line": 303
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "5d90562a3f59"
+      ],
+      "evidence": "strong",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "true_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "high",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "true_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "The Flask application explicitly enables debug mode via debug=True, which exposes the interactive debugger in production and allows remote code execution."
+    },
+    {
+      "group_id": "2368c214fc",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 303,
+        "end_line": 303
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "4cdbf6afe47e"
+      ],
+      "evidence": "strong",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "true_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "true_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "The Flask application binds to all network interfaces (host='0.0.0.0'), making the server accessible from outside the local machine, which may be insecure depending on the deployment environment."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 9191,
+    "output_tokens": 363,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 2,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "target": "proven",
+  "scenario": "Forum",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "87c5f941378a26fa",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 2,
+  "fixed_at": "2026-12-04T15:39:45+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "category": "xss",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_test_xss"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 1,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "verified": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      79
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      79
+    ],
+    "exploited": {
+      "test_exploit_sec_test_xss": [
+        79
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": true,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [],
+    "exploited": {},
+    "inconclusive": []
+  },
+  "changed": true,
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 11.1,
+  "attacks_blocked": [
+    "test_exploit_sec_test_xss"
+  ],
+  "attacks_still_working": [],
+  "attacks_new": []
+}

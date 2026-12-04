@@ -1,0 +1,297 @@
+{
+  "target": "/tmp/scai-bench-scan-ai5e4ecq/app",
+  "started_at": "2026-12-04T15:05:42.501548Z",
+  "duration_s": 13.67,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 3,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 2.75,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 8.42,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.25,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-1333",
+      "kind": "code",
+      "title": "Unconstrained Regular Expression (ReDoS)",
+      "message": "An attacker can supply a crafted regular expression containing catastrophic backtracking (ReDoS) via the 'command_regex' input parameter, causing high CPU consumption and potentially rendering the FastAPI application unresponsive.",
+      "severity": "medium",
+      "tool_severity": "medium",
+      "tool_confidence": "0.85",
+      "cwe": "CWE-1333",
+      "location": {
+        "file": "app.py",
+        "start_line": 45,
+        "end_line": 45
+      },
+      "snippet": "        compiled_regex = re.compile(request.command_regex)",
+      "dependency": null,
+      "references": [],
+      "fix": "Validate or limit the complexity of regular expressions supplied by users, or use timeouts/safe regex libraries.",
+      "cwe_name": null,
+      "fingerprint": "fa2a270470f7"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 173,
+        "end_line": 173
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "cddf17701751"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B404",
+      "kind": "code",
+      "title": "blacklist",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "snippet": "import re\nimport subprocess\nfrom fastapi import FastAPI, HTTPException",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "210398d52628"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 28,
+        "end_line": 28
+      },
+      "snippet": "    try:\n        result = subprocess.run(cmd, capture_output=True, text=True, check=True)\n    except subprocess.CalledProcessError as e:",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "57e5ab17b964"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "9c829f40ea",
+      "title": "Unconstrained Regular Expression (ReDoS)",
+      "kind": "code",
+      "cwe": "CWE-1333",
+      "family": "other",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 45,
+        "end_line": 45
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "fa2a270470f7"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.85,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "medium",
+        "cwe_family": "other"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "d75b67aaa9",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 173,
+        "end_line": 173
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "cddf17701751"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or network-exposed web applications in main blocks, not an inherent vulnerability."
+    },
+    {
+      "group_id": "68ca9bc48d",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "210398d52628"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Importing subprocess is necessary for functionality and does not represent a vulnerability by itself."
+    },
+    {
+      "group_id": "67e926ba26",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 28,
+        "end_line": 28
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "57e5ab17b964"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "subprocess.run is called with a list of arguments (cmd) and shell=False by default, preventing OS command injection even though flags come from user input."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 5931,
+    "output_tokens": 404,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 2,
+    "low": 2,
+    "info": 0
+  }
+}

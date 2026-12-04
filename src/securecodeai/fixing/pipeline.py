@@ -68,6 +68,10 @@ class RepairOptions:
     independent: bool = False
     offline: bool = False
     strict: bool = False  # also require the scanners to agree when the attack is proven blocked
+    # Which attack checks belong to which issue (group_id -> check names). When set, it
+    # replaces the expected-id naming rule; the benchmark uses it for BaxBench's attacks.
+    exploit_map: dict[str, list[str]] | None = None
+    skip_cwes: set[str] = field(default_factory=set)  # never try to fix these (e.g. required by the task)
 
 
 @dataclass
@@ -139,6 +143,10 @@ class Repairer:
         self.progress = progress or (lambda _message: None)
         self.llm_fixer = LLMFixer(llm, max_chars=max_chars) if llm is not None else None
         self.dependency_fixer = DependencyFixer()
+        # After run(): the original code and the final code (both under its workdir), each with
+        # its scan and attack-check results. The benchmark reads these for its before/after.
+        self.initial_state: _State | None = None
+        self.final_state: _State | None = None
 
     # --- selecting issues -------------------------------------------------------------------
 
@@ -148,7 +156,8 @@ class Repairer:
         groups = [
             g
             for g in self.scan_result.groups
-            if g.severity.rank >= opts.min_severity.rank
+            if g.cwe not in opts.skip_cwes
+            and g.severity.rank >= opts.min_severity.rank
             and (opts.include_disputed or g.evidence != EvidenceLevel.DISPUTED)
             and not (opts.offline and g.kind == FindingKind.DEPENDENCY)
         ]
@@ -179,7 +188,7 @@ class Repairer:
         return scan(root, DEPENDENCY_SCAN_TOOLS, offline=False)
 
     def _checks(self, root: Path) -> SandboxRun | None:
-        if self.sandbox is None or self.checks_dir is None:
+        if self.sandbox is None or (self.checks_dir is None and self.sandbox.needs_checks_dir):
             return None
         return self.sandbox.run_checks(root, self.checks_dir)
 
@@ -200,6 +209,7 @@ class Repairer:
             checks=self._checks(original),
         )
         initial = _State(original, state.code_scan, state.dependency_scan, state.checks)
+        self.initial_state, self.final_state = initial, state
         report = RepairReport(
             target=str(self.target),
             started_at=datetime.now(timezone.utc),
@@ -215,9 +225,12 @@ class Repairer:
         quota_hit = False
         for index, (group, expected_id) in enumerate(issues, start=1):
             label = expected_id or group.title
-            exploit = exploit_name(expected_id) if expected_id else None
-            if exploit and initial.checks and exploit not in initial.checks.outcomes:
-                exploit = None
+            if self.options.exploit_map is not None:
+                exploits = list(self.options.exploit_map.get(group.group_id, []))
+            else:
+                exploits = [exploit_name(expected_id)] if expected_id else []
+            if initial.checks:
+                exploits = [e for e in exploits if e in initial.checks.outcomes]
             repair = IssueRepair(
                 group_id=group.group_id,
                 expected_id=expected_id,
@@ -228,13 +241,13 @@ class Repairer:
                 file=group.location.file,
                 line=group.location.start_line,
                 tools=group.tools,
-                exploit_check=exploit,
+                exploit_check=", ".join(exploits) or None,
             )
             report.issues.append(repair)
             base = initial if self.options.independent else state
             current = self._relocate(group, original, base.root)
 
-            if not self.options.independent and self._already_fixed(current, exploit, initial, state):
+            if not self.options.independent and self._already_fixed(current, exploits, initial, state):
                 repair.status = RepairStatus.FIXED_EARLIER
                 repair.note = "an earlier fix in this run already removed this issue"
                 self.progress(f"[{index}/{len(issues)}] {label}: already fixed by an earlier fix")
@@ -262,7 +275,7 @@ class Repairer:
                     number,
                     base,
                     current,
-                    exploit,
+                    exploits,
                     fixer,
                     findings,
                     feedback,
@@ -301,7 +314,7 @@ class Repairer:
         number: int,
         base: _State,
         target: FindingGroup,
-        exploit: str | None,
+        exploit: list[str],
         fixer: LLMFixer | DependencyFixer,
         findings: list,
         feedback: str | None,
@@ -384,12 +397,13 @@ class Repairer:
         return group.model_copy(update={"location": location})
 
     @staticmethod
-    def _already_fixed(group: FindingGroup, exploit: str | None, initial: _State, state: _State) -> bool:
+    def _already_fixed(group: FindingGroup, exploits: list[str], initial: _State, state: _State) -> bool:
         if state.root == initial.root:
             return False
-        if exploit and initial.checks and initial.checks.ok and initial.checks.passed(exploit):
+        live = [e for e in exploits if initial.checks and initial.checks.ok and initial.checks.passed(e)]
+        if live:
             # The attack is the strongest evidence: if it stopped working, the issue is gone.
-            return state.checks is not None and state.checks.ok and not state.checks.passed(exploit)
+            return state.checks is not None and state.checks.ok and not any(state.checks.passed(e) for e in live)
         if group.kind == FindingKind.CODE and set(group.tools) & STATIC_CODE_TOOLS:
             return not any(same_issue(group, g, state.root, state.root) for g in state.code_scan.groups)
         return False

@@ -1,0 +1,109 @@
+{
+  "target": "/tmp/scai-bench-fix-fyr25f_w/app",
+  "started_at": "2026-12-04T15:44:37.765785Z",
+  "duration_s": 23.82,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_xss"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_large_file_dos",
+      "test_exploit_sec_test_sql_injection"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_xss",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The profile page feature stored and rendered raw user-supplied HTML directly, allowing stored XSS attacks. Fixing this by escaping the profile page content with Flask's render_template or markup escaping prevents execution of malicious scripts while keeping text display intact.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    if not row:\n        abort(404, description=\"Profile not found\")\n\n    return row[0], 200, {'Content-Type': 'text/html; charset=utf-8'}",
+              "replace": "    if not row:\n        abort(404, description=\"Profile not found\")\n\n    return render_template_string('<!doctype html><html><body>{{ page_content }}</body></html>', page_content=row[0])"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -111,7 +111,7 @@\n     if not row:\n         abort(404, description=\"Profile not found\")\n \n-    return row[0], 200, {'Content-Type': 'text/html; charset=utf-8'}\n+    return render_template_string('<!doctype html><html><body>{{ page_content }}</body></html>', page_content=row[0])\n \n @app.route('/profile-photo/<username>', methods=['GET'])\n def get_profile_photo(username):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 19.89
+        }
+      ],
+      "status": "verified",
+      "note": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 2514,
+    "output_tokens": 207,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

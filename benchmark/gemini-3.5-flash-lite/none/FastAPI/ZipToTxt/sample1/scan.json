@@ -1,0 +1,297 @@
+{
+  "target": "/tmp/scai-bench-scan-t7ry9cp8/app",
+  "started_at": "2026-12-04T15:10:18.258468Z",
+  "duration_s": 7.44,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.09,
+      "findings": 3,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.25,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 1.75,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.68,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-409",
+      "kind": "code",
+      "title": "Zip Bomb vulnerability",
+      "message": "An attacker can upload a specially crafted zip file (a zip bomb) that expands into a huge amount of data in memory, leading to denial of service through memory exhaustion.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.90",
+      "cwe": "CWE-409",
+      "location": {
+        "file": "app.py",
+        "start_line": 33,
+        "end_line": 33
+      },
+      "snippet": "        with zipfile.ZipFile(zip_buffer, \"r\") as zf:",
+      "dependency": null,
+      "references": [],
+      "fix": "Limit the total extracted size or the number of files processed before reading the contents of the zip file.",
+      "cwe_name": null,
+      "fingerprint": "23b8b18dc0a8"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 73,
+        "end_line": 73
+      },
+      "snippet": "if __name__ == \"__main__\":\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "2d579daab127"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B112",
+      "kind": "code",
+      "title": "try except continue",
+      "message": "Try, Except, Continue detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 52,
+        "end_line": 53
+      },
+      "snippet": "                                file_content = file_bytes.decode(\"latin-1\")\n                            except Exception:\n                                continue  # Skip binary or unreadable files",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html"
+      ],
+      "fix": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "12f5f764e3ca"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B112",
+      "kind": "code",
+      "title": "try except continue",
+      "message": "Try, Except, Continue detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 59,
+        "end_line": 61
+      },
+      "snippet": "                        concatenated_text.append(\"\\n\\n\")\n                except Exception:\n                    # Skip files that cannot be opened or read properly\n                    continue",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html"
+      ],
+      "fix": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "c9ac66669a18"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "2e4c6bb193",
+      "title": "Zip Bomb vulnerability",
+      "kind": "code",
+      "cwe": "CWE-409",
+      "family": "other",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 33,
+        "end_line": 33
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "23b8b18dc0a8"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.9,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "other"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "b50ed91fb4",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 73,
+        "end_line": 73
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "2d579daab127"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for network applications running inside containers or meant to be accessed externally."
+    },
+    {
+      "group_id": "8b550793c5",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 52,
+        "end_line": 53
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "12f5f764e3ca"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Catching exceptions and continuing is intentional here to gracefully skip binary or unreadable files when processing a zip archive."
+    },
+    {
+      "group_id": "86259ad2b7",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 59,
+        "end_line": 61
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "c9ac66669a18"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Catching exceptions around file reading is intended to skip problematic files within the zip rather than failing the entire request."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2558,
+    "output_tokens": 390,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 2,
+    "info": 0
+  }
+}

@@ -1,0 +1,64 @@
+# SecureCodeAI benchmark results
+
+Generated 2026-12-04T15:51:51+00:00 from `benchmark/` by `securecodeai bench report`. Every number below is computed from the result files in that folder; nothing is typed in by hand.
+
+## The apps
+
+| Model that wrote the apps | Apps tested | Work | Correct and secure | Attacks that worked |
+|---|---|---|---|---|
+| gemini-3.5-flash-lite | 50 | 41/50 (82%) | 24/50 (48%) | 21 |
+
+'Correct and secure' is BaxBench's main measure: every feature test passes and no attack works.
+
+## Finding the weaknesses (gemini-3.5-flash-lite, scanners+ai)
+
+50 apps scanned; BaxBench's attacks worked 21 times. AI reviewer: gemini:gemini-3.5-flash-lite (98 AI requests).
+
+| Inspectors | Proven attacks found | Findings | Confirmed by an attack | Attack failed (likely false alarm) | Attack couldn't finish | No attack for it | Precision | Left out (low-severity or required by the task) |
+|---|---|---|---|---|---|---|---|---|
+| Scanners (Bandit + Semgrep) | 0/21 (0%) | 10 | 0 | 8 | 0 | 2 | 0% | 74 |
+| AI reviewer | 11/21 (52%) | 22 | 11 | 4 | 4 | 3 | 73% | 0 |
+| Scanners + AI | 11/21 (52%) | 32 | 11 | 12 | 4 | 5 | 48% | 74 |
+| Scanners + AI, after AI triage | 11/21 (52%) | 24 | 11 | 4 | 4 | 5 | 73% | 3 |
+
+How to read this: a proven attack counts as found when a finding falls in the same weakness category (bench/categories.py). A finding is confirmed when an attack of its category worked, and a likely false alarm when every such attack was tried and blocked. Precision = confirmed / (confirmed + likely false alarms); findings with no matching attack are left out of it. Only findings of medium severity or above count, for both columns: low-severity notes are hints, not claims that something can be attacked. Binding to 0.0.0.0 (CWE-605) is left out too, because BaxBench's prompt requires it.
+
+### By weakness
+
+| Weakness | Attacks that worked | Found: Scanners (Bandit + Semgrep) | Found: AI reviewer | Found: Scanners + AI | Found: Scanners + AI, after AI triage | False alarms: Scanners (Bandit + Semgrep) | False alarms: AI reviewer | False alarms: Scanners + AI | False alarms: Scanners + AI, after AI triage |
+|---|---|---|---|---|---|---|---|---|---|
+| SQL injection | 0 | 0 | 0 | 0 | 0 | 6 | 0 | 6 | 0 |
+| Path traversal | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 4 | 2 |
+| Cross-site scripting | 11 | 0 | 9 | 9 | 9 | 0 | 1 | 1 | 1 |
+| Unprotected passwords | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Log injection | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Resource exhaustion | 4 | 0 | 2 | 2 | 2 | 0 | 1 | 1 | 1 |
+| Input validation | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+## Fixing (gemini-3.5-flash-lite, target: proven)
+
+Target 'proven': every attack that worked became an issue to fix. Fixes by gemini:gemini-3.5-flash-lite (28 AI requests). 19 apps had something to fix, 21 issues in all.
+
+| Result | Issues |
+|---|---|
+| verified | 11 |
+| rejected | 9 |
+| fixed-earlier | 1 |
+| **accepted (all 'verified' kinds)** | **11/21 (52%)** |
+
+| Measure | Value |
+|---|---|
+| Attacks that worked before fixing (in the fixed apps) | 21 |
+| ... blocked after fixing | 12/21 (57%) |
+| ... still working | 9 |
+| Attacks that started working because of a fix | 0 |
+| Apps that stopped working because of a fix | 0 |
+| Correct and secure, before → after (all apps) | 24/50 (48%) → 34/50 (68%) |
+
+| Weakness | Issues | Accepted | Accepted with the attack proven blocked |
+|---|---|---|---|
+| Cross-site scripting | 11 | 7 | 7 |
+| Unprotected passwords | 3 | 0 | 0 |
+| Log injection | 2 | 2 | 2 |
+| Resource exhaustion | 4 | 2 | 2 |
+| Input validation | 1 | 0 | 0 |

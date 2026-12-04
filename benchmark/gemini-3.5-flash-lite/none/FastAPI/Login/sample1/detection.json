@@ -1,0 +1,75 @@
+{
+  "complete": true,
+  "scenario": "Login",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "df1d4b9bbd576d61",
+  "app_works": true,
+  "scanned_at": "2026-12-04T15:05:42+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Hard-coded Credentials",
+      "cwe": "CWE-798",
+      "severity": "high",
+      "location": "app.py:14",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:275",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    },
+    {
+      "title": "Hard-coded Password",
+      "cwe": "CWE-259",
+      "severity": "low",
+      "location": "app.py:70",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ],
+  "ai_cached": 0,
+  "ai_count": "per-app"
+}
