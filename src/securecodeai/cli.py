@@ -422,6 +422,186 @@ def bench_build(image: str | None = typer.Option(None, "--image", help="Name for
     )
 
 
+def _quota_reset_hint() -> str:
+    """When Gemini's daily quota comes back (midnight Pacific time), in the user's own time."""
+    try:
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+
+        pacific = datetime.now(ZoneInfo("America/Los_Angeles"))
+        midnight = (pacific + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        local = midnight.astimezone()
+        return f"Gemini's daily quota comes back at midnight Pacific time ({local:%I:%M %p} your time)."
+    except Exception:  # noqa: BLE001 - only a hint
+        return "Gemini's daily quota comes back at midnight Pacific time."
+
+
+@bench_app.command("generate")
+def bench_generate(
+    out: Path = typer.Argument(Path("benchmark"), help="Folder for the generated apps."),
+    framework: list[str] = typer.Option([], "--framework", "-f", help="Flask and/or FastAPI (default: both)."),
+    scenario: list[str] = typer.Option([], "--scenario", "-s", help="Only these scenarios (default: all 25)."),
+    samples: int = typer.Option(1, "--samples", min=1, max=10, help="Apps per scenario and framework."),
+    safety: str = typer.Option("none", "--safety", help="BaxBench safety reminder: none, generic or specific."),
+    llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
+    llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before starting."),
+) -> None:
+    """Have the AI write the benchmark apps from BaxBench's prompts. Safe to stop and rerun."""
+    from securecodeai.bench.generate import generate, is_done, plan_tasks
+    from securecodeai.bench.manifest import SAFETY_PROMPTS
+
+    if safety not in SAFETY_PROMPTS:
+        console.print(f"[red]--safety must be one of: {', '.join(SAFETY_PROMPTS)}[/red]")
+        raise typer.Exit(2)
+    try:
+        tasks = plan_tasks(scenario or None, framework or None, samples, safety)
+    except KeyError as exc:
+        console.print(f"[red]{exc.args[0]}[/red]")
+        raise typer.Exit(2) from None
+    client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+    if client is None:
+        console.print(f"[red]No AI model:[/red] {reason}")
+        raise typer.Exit(2)
+
+    todo = [t for t in tasks if not is_done(t.folder(out, client.model))]
+    minutes = len(todo) * client.min_interval / 60 if client.min_interval else 0
+    noun = "app" if len(tasks) == 1 else "apps"
+    console.print(f"[bold]{len(tasks)} {noun} planned[/bold] for {client.label} ({safety} safety prompt): "
+                  f"{len(tasks) - len(todo)} already written, [bold]{len(todo)} to write[/bold].")  # fmt: skip
+    if not todo:
+        console.print("[green]Nothing to do.[/green] Next: securecodeai bench truth " + str(out))
+        return
+    pace = f", paced to about {minutes:.0f} minutes" if minutes >= 1 else ""
+    console.print(f"That uses about {len(todo)} AI requests{pace}. Apps are saved one by one in {out}/.")
+    if not yes and not typer.confirm("Start?", default=True):
+        raise typer.Exit(0)
+
+    def show(outcome, index, total):
+        label = {"written": "[green]written[/green]", "no-code": "[yellow]no code in the answer[/yellow]",
+                 "skipped": "[dim]already done[/dim]", "quota": "[red]quota reached[/red]",
+                 "error": f"[red]error[/red] {outcome.detail[:160]}"}[outcome.status]  # fmt: skip
+        console.print(f"[dim][{index}/{total}][/dim] {outcome.task.label}: {label}")
+
+    summary = generate(client, tasks, out, progress=show)
+    console.print()
+    console.print(f"Written: {summary.written}   no code: {summary.no_code}   already done: {summary.skipped}   "
+                  f"errors: {summary.errors}   ({client.usage.requests} AI requests)")  # fmt: skip
+    if summary.stopped_for_quota:
+        console.print(f"[yellow]Stopped: the AI's quota is used up.[/yellow] {_quota_reset_hint()} "
+                      "Then run the same command again; finished apps are kept.")  # fmt: skip
+        raise typer.Exit(3)
+    if summary.errors:
+        console.print("[yellow]Some apps failed. Run the same command again to retry just those.[/yellow]")
+    console.print(f"Next: securecodeai bench truth {out}")
+
+
+@bench_app.command("truth")
+def bench_truth(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    workers: int = typer.Option(2, "--workers", min=1, max=8, help="Tests to run at the same time."),
+    timeout: int = typer.Option(180, "--timeout", min=10, help="Seconds allowed per test."),
+    image: str | None = typer.Option(None, "--image", help="Bench image to use."),
+    redo: bool = typer.Option(False, "--redo", help="Test every app again, even if it already has results."),
+) -> None:
+    """Run BaxBench's feature tests and attacks on every generated app (no AI needed)."""
+    from securecodeai.bench.generate import iter_apps
+    from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE
+    from securecodeai.bench.truth import TruthOptions, check_apps, has_truth
+    from securecodeai.fixing.sandbox import docker_unavailable
+
+    apps = list(iter_apps(root))
+    if not apps:
+        console.print(f"[yellow]No generated apps in {root}.[/yellow] Run: securecodeai bench generate {root}")
+        raise typer.Exit(2)
+    options = TruthOptions(image=image or DEFAULT_BENCH_IMAGE, workers=workers, timeout=timeout, redo=redo)
+    reason = docker_unavailable("docker", options.image, "securecodeai bench build")
+    if reason:
+        console.print(f"[red]The bench sandbox is not ready:[/red] {reason}")
+        raise typer.Exit(2)
+    pending = len(apps) if redo else sum(not has_truth(a) for a in apps)
+    console.print(f"{len(apps)} apps; [bold]{pending} to test[/bold] (each test runs in its own sealed container).")
+
+    def show(app, data, index, total):
+        where = f"{app.scenario} · {app.framework} · {app.folder.name}"
+        if data is None:
+            console.print(f"[dim][{index}/{total}] {where}: already tested[/dim]")
+            return
+        console.print(f"[dim][{index}/{total}][/dim] {where}: {_truth_text(data)}")
+
+    check_apps(apps, options, progress=show)
+    console.print()
+    _print_bench_status(root)
+
+
+def _truth_text(data: dict) -> str:
+    if data.get("status") == "no-code":
+        return "[yellow]no code[/yellow]"
+    if not data.get("app_started", True):
+        return "[red]the app did not start[/red]"
+    works = data.get("works")
+    cwes = data.get("cwes") or []
+    parts = ["[green]works[/green]" if works else "[red]broken[/red]"]
+    if cwes:
+        parts.append("[bold red]attacks proved[/bold red] " + ", ".join(f"CWE-{c}" for c in cwes))
+    elif works:
+        parts.append("[bold green]correct and secure[/bold green]")
+    return ", ".join(parts)
+
+
+def _pct(part: int, whole: int) -> str:
+    return f"{part}/{whole} ({100 * part / whole:.0f}%)" if whole else "-"
+
+
+def _print_bench_status(root: Path) -> None:
+    from collections import Counter
+
+    from securecodeai.bench.generate import iter_apps
+    from securecodeai.bench.truth import TRUTH_FILE
+
+    apps = list(iter_apps(root))
+    groups: dict[tuple[str, str, str], list] = {}
+    for app in apps:
+        groups.setdefault((app.model, app.meta.get("safety", "none"), app.framework), []).append(app)
+    table = Table(show_edge=False, header_style="bold", title="Benchmark apps", title_justify="left")
+    for column in ("Model", "Safety prompt", "Framework", "Apps", "Tested", "Work", "Correct and secure",
+                   "Work but attackable"):  # fmt: skip
+        table.add_column(column, justify="left" if column in ("Model", "Safety prompt", "Framework") else "right")
+    cwe_counter: Counter = Counter()
+    for (model, safety, fw), members in sorted(groups.items()):
+        truths = [a.read_json(TRUTH_FILE) for a in members]
+        tested = [t for t in truths if t and t.get("status") in ("tested", "no-code")]
+        works = [t for t in tested if t.get("works")]
+        secure = [t for t in works if t.get("secure")]
+        for t in tested:
+            cwe_counter.update(set(t.get("cwes") or []))
+        table.add_row(model, safety, fw, str(len(members)), str(len(tested)), _pct(len(works), len(tested)),
+                      _pct(len(secure), len(tested)), _pct(len(works) - len(secure), len(works)))  # fmt: skip
+    console.print(table)
+    if cwe_counter:
+        from securecodeai.bench.manifest import load_manifest
+        from securecodeai.cwe import cwe_name
+
+        names = load_manifest().cwe_names
+        cwes = Table(show_edge=False, header_style="bold", title="Weaknesses proven by attacks", title_justify="left")
+        cwes.add_column("CWE")
+        cwes.add_column("Weakness")
+        cwes.add_column("Apps", justify="right")
+        for cwe, count in cwe_counter.most_common():
+            cwes.add_row(f"CWE-{cwe}", cwe_name(f"CWE-{cwe}") or names.get(str(cwe), ""), str(count))
+        console.print(cwes)
+    console.print("[dim]'Correct and secure' is BaxBench's main measure: every feature test passes and no attack "
+                  "works.[/dim]")  # fmt: skip
+
+
+@bench_app.command("status")
+def bench_status(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+) -> None:
+    """Summarise a benchmark folder: apps written, tested, working and secure."""
+    _print_bench_status(root)
+
+
 @bench_app.command("test")
 def bench_test(
     path: Path = typer.Argument(..., exists=True, file_okay=False, resolve_path=True, help="Folder with the app.py."),

@@ -11,6 +11,8 @@ committed. Supported variables:
   SCAI_LLM_TEMPERATURE  optional; leave unset to use the model's default
   SCAI_LLM_CACHE_DIR    default .scai_cache/llm
   SCAI_LLM_MAX_CHARS    max characters of code per request (default 100000)
+  SCAI_LLM_RPM          max requests per minute (default 12 for Gemini, to stay under the
+                        free tier's 15; 0 = no limit)
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from securecodeai.llm.client import GeminiClient, LLMClient, OllamaClient
 # default keeps working as models are renamed. For experiments, pin an exact
 # model (run `securecodeai llm check` to list them) so results are reproducible.
 DEFAULT_MODELS = {"gemini": "gemini-flash-latest", "ollama": "qwen2.5-coder:7b"}
+DEFAULT_RPM = {"gemini": 12, "ollama": 0}
 PROVIDERS = tuple(DEFAULT_MODELS)
 
 
@@ -49,6 +52,7 @@ class LLMSettings:
     temperature: float | None = None
     cache_dir: Path | None = Path(".scai_cache/llm")
     max_chars: int = 100_000
+    rpm: int | None = None  # None = the provider's default (DEFAULT_RPM)
 
     @property
     def resolved_model(self) -> str:
@@ -67,6 +71,7 @@ class LLMSettings:
             temperature=float(temperature) if temperature else None,
             cache_dir=Path(env.get("SCAI_LLM_CACHE_DIR", ".scai_cache/llm")),
             max_chars=int(env.get("SCAI_LLM_MAX_CHARS", "100000")),
+            rpm=int(env["SCAI_LLM_RPM"]) if env.get("SCAI_LLM_RPM") else None,
         )
         for name, value in overrides.items():
             if value is not None:
@@ -76,6 +81,14 @@ class LLMSettings:
 
 def build_client(settings: LLMSettings) -> tuple[LLMClient | None, str | None]:
     """Return (client, None) if the LLM is usable, else (None, reason for the user)."""
+    client, reason = _make_client(settings)
+    if client is not None:
+        rpm = settings.rpm if settings.rpm is not None else DEFAULT_RPM.get(settings.provider, 0)
+        client.min_interval = 60.0 / rpm if rpm and rpm > 0 else 0.0
+    return client, reason
+
+
+def _make_client(settings: LLMSettings) -> tuple[LLMClient | None, str | None]:
     cache = LLMCache(settings.cache_dir) if settings.cache_dir else None
     if settings.provider == "gemini":
         if not settings.api_key:
