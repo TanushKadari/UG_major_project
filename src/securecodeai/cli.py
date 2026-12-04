@@ -687,6 +687,197 @@ def bench_test(
         console.print(f"[dim]Saved {json_out}[/dim]")
 
 
+def _detection_text(data: dict) -> str:
+    proven = data["proven_attacks"]
+    counted = [f for f in data["findings"] if f.get("counted", True)]
+    sets = ["scanners", "ai"] if data["mode"] == "scanners+ai" else ["scanners"]
+    names = {"scanners": "scanners", "ai": "AI"}
+    found = ", ".join(f"{names[s]} {sum(a['detected'][s] for a in proven)}/{len(proven)}" for s in sets)
+    alarms = sum(f["verdict"] == "false" for f in counted)
+    text = f"{len(counted)} findings"
+    if proven:
+        text += f"; proven attacks found: {found}"
+    if alarms:
+        text += f"; [yellow]{alarms} likely false alarm{'s' if alarms > 1 else ''}[/yellow]"
+    if not data.get("complete", True):
+        text += " [red](AI quota reached: incomplete)[/red]"
+    return text
+
+
+@bench_app.command("scan")
+def bench_scan(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    llm: bool = typer.Option(
+        False, "--llm", help="Also use the AI reviewer and AI triage (sends each app's code to the AI provider)."
+    ),
+    redo: bool = typer.Option(False, "--redo", help="Scan every app again, even if it already has results."),
+    llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
+    llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before starting."),
+) -> None:
+    """Scan every app with SecureCodeAI and score the scan against BaxBench's attacks."""
+    from securecodeai.bench.evaluate import ScanOptions, evaluate_apps, has_detection
+    from securecodeai.bench.generate import iter_apps
+    from securecodeai.bench.truth import has_truth
+
+    apps = list(iter_apps(root))
+    if not apps:
+        console.print(f"[yellow]No generated apps in {root}.[/yellow] Run: securecodeai bench generate {root}")
+        raise typer.Exit(2)
+    llm_options = None
+    client = None
+    if llm:
+        client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+        if client is None:
+            console.print(f"[red]No AI model:[/red] {reason}")
+            raise typer.Exit(2)
+        llm_options = LLMOptions(client=client, detect=True, triage=True)
+    options = ScanOptions(llm=llm_options, redo=redo)
+    ready = [a for a in apps if has_truth(a) and a.has_code]
+    pending = [a for a in ready if redo or not has_detection(a, options.mode)]
+    console.print(f"{len(apps)} apps, {len(ready)} tested by BaxBench; [bold]{len(pending)} to scan[/bold] "
+                  f"({options.mode}).")  # fmt: skip
+    if len(ready) < len(apps):
+        console.print(f"[dim]{len(apps) - len(ready)} apps have no code or no ground truth yet "
+                      "(run `bench truth` first); they are skipped.[/dim]")  # fmt: skip
+    if pending and client is not None:
+        requests = 2 * len(pending)
+        minutes = requests * client.min_interval / 60 if client.min_interval else 0
+        pace = f", paced to about {minutes:.0f} minutes" if minutes >= 1 else ""
+        console.print(f"That uses up to about {requests} AI requests (a review and a triage per app){pace}. "
+                      f"Each app's code is sent to {client.label}.")  # fmt: skip
+        if not yes and not typer.confirm("Start?", default=True):
+            raise typer.Exit(0)
+
+    def show(app, data, status, index, total):
+        where = f"{app.scenario} · {app.framework} · {app.folder.name}"
+        if status in ("already scanned",) or data is None:
+            if pending:
+                console.print(f"[dim][{index}/{total}] {where}: {status}[/dim]")
+            return
+        console.print(f"[dim][{index}/{total}][/dim] {where}: {_detection_text(data)}")
+
+    batch = evaluate_apps(apps, options, progress=show)
+    _print_bench_report(root)
+    if batch.quota_hit:
+        console.print(f"[yellow]Stopped: the AI's quota is used up.[/yellow] {_quota_reset_hint()} "
+                      "Then run the same command again; finished apps are kept.")  # fmt: skip
+        raise typer.Exit(3)
+    console.print("Next: securecodeai bench fix " + str(root))
+
+
+@bench_app.command("fix")
+def bench_fix(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    target: str = typer.Option(
+        "proven",
+        "--target",
+        help="proven: fix what BaxBench's attacks proved. scanned: fix what SecureCodeAI's scan found "
+        "(run `bench scan` first).",
+    ),
+    attempts: int = typer.Option(2, "--attempts", min=1, max=5, help="Tries per issue before giving up."),
+    workers: int = typer.Option(2, "--workers", min=1, max=8, help="Tests to run at the same time."),
+    timeout: int = typer.Option(180, "--timeout", min=10, help="Seconds allowed per test."),
+    image: str | None = typer.Option(None, "--image", help="Bench image to use."),
+    redo: bool = typer.Option(False, "--redo", help="Fix every app again, even if it already has results."),
+    llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
+    llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    details: bool = typer.Option(False, "--details", "-d", help="Show every attempt as it happens."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before starting."),
+) -> None:
+    """Fix the benchmark apps; BaxBench's attacks and feature tests decide if each fix holds."""
+    from securecodeai.bench.generate import iter_apps
+    from securecodeai.bench.repair import TARGETS, FixOptions, has_summary, issue_count, repair_apps
+    from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE
+    from securecodeai.bench.truth import has_truth
+    from securecodeai.fixing.sandbox import docker_unavailable
+
+    if target not in TARGETS:
+        console.print(f"[red]--target must be one of: {', '.join(TARGETS)}[/red]")
+        raise typer.Exit(2)
+    apps = [a for a in iter_apps(root) if has_truth(a) and a.has_code]
+    if not apps:
+        console.print(f"[yellow]No tested apps in {root}.[/yellow] Run `bench generate` and `bench truth` first.")
+        raise typer.Exit(2)
+    client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+    if client is None:
+        console.print(f"[red]No AI model:[/red] {reason}")
+        raise typer.Exit(2)
+    options = FixOptions(target=target, attempts=attempts, image=image or DEFAULT_BENCH_IMAGE, workers=workers,
+                         timeout=timeout, redo=redo)  # fmt: skip
+    reason = docker_unavailable("docker", options.image, "securecodeai bench build")
+    if reason:
+        console.print(f"[red]The bench sandbox is not ready:[/red] {reason}")
+        raise typer.Exit(2)
+
+    pending = [a for a in apps if redo or not has_summary(a, options, client.label)]
+    counts = {a.folder: issue_count(a, target) for a in pending}
+    unscanned = [a for a in pending if counts[a.folder] is None]
+    if unscanned:
+        console.print(f"[red]{len(unscanned)} apps have no scan yet.[/red] Run first: securecodeai bench scan {root}")
+        raise typer.Exit(2)
+    issues = sum(counts.values())
+    with_issues = sum(1 for n in counts.values() if n)
+    console.print(f"{len(apps)} tested apps; {len(pending)} not fixed yet, of which [bold]{with_issues} have "
+                  f"{issues} issue{'s' if issues != 1 else ''} to fix[/bold] (target: {target}).")  # fmt: skip
+    if issues:
+        console.print(f"That uses up to {issues * attempts} AI requests ({client.label}, at most {attempts} tries "
+                      "per issue). Each app is tested in sealed containers before fixing and after every try, so "
+                      "expect a few minutes per app.")  # fmt: skip
+        if not yes and not typer.confirm("Start?", default=True):
+            raise typer.Exit(0)
+
+    def show(app, summary, status, index, total):
+        where = f"{app.scenario} · {app.framework} · {app.folder.name}"
+        if summary is None or status in ("done earlier", "nothing-to-fix"):
+            if details or status not in ("done earlier", "nothing-to-fix"):
+                console.print(f"[dim][{index}/{total}] {where}: {status}[/dim]")
+            return
+        if status == "baseline-failed":
+            console.print(f"[{index}/{total}] {where}: [red]the tests could not run on the original app[/red]")
+            return
+        parts = [", ".join(f"{n} {s}" for s, n in sorted(summary["statuses"].items()))]
+        blocked, live = len(summary.get("attacks_blocked", [])), len((summary.get("before") or {}).get("exploited", {}))
+        if live:
+            colour = "green" if blocked == live else "yellow"
+            parts.append(f"[{colour}]attacks blocked {blocked}/{live}[/{colour}]")
+        if summary.get("after") and summary["after"]["secure"]:
+            parts.append("[bold green]now correct and secure[/bold green]")
+        console.print(f"[dim][{index}/{total}][/dim] {where}: " + "; ".join(p for p in parts if p))
+
+    detail = (lambda message: console.print(f"[dim]    {message}[/dim]")) if details else None
+    batch = repair_apps(apps, client, options, progress=show, detail=detail)
+    console.print()
+    _print_bench_report(root)
+    for error in batch.errors:
+        console.print(f"[red]Error:[/red] {error}")
+    if batch.quota_hit:
+        console.print(f"[yellow]Stopped: the AI's quota is used up.[/yellow] {_quota_reset_hint()} "
+                      "Then run the same command again; finished apps are kept.")  # fmt: skip
+        raise typer.Exit(3)
+    console.print(f"Saved in each app's {('repair-' + target)}/ folder. Next: securecodeai bench report {root}")
+
+
+def _print_bench_report(root: Path, out: Path | None = None) -> Path:
+    from rich.markdown import Markdown
+
+    from securecodeai.bench.report import markdown, write
+
+    summary, folder = write(root, out)
+    console.print(Markdown(markdown(summary)))
+    return folder
+
+
+@bench_app.command("report")
+def bench_report(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    out: Path | None = typer.Option(None, "--out", "-o", help="Where to save summary.md/json (default: ROOT/results)."),
+) -> None:
+    """Add up the benchmark: detection and fixing numbers, saved as results/summary.md and .json."""
+    folder = _print_bench_report(root, out)
+    console.print(f"[dim]Saved {folder / 'summary.md'} and {folder / 'summary.json'}[/dim]")
+
+
 @app.command()
 def version() -> None:
     """Print the SecureCodeAI version."""

@@ -109,7 +109,9 @@ def build_fix_prompt(issue: dict, files: list[SourceFile], extra_files: dict[str
         "Vulnerability to fix:",
         f"- Title: {issue['title']}",
         f"- CWE: {issue['cwe'] or 'unknown'}{name}",
-        f"- Location: {issue['file']} line {issue['line']}",
+        f"- Location: {issue['file']} line {issue['line']}"
+        if issue.get("line")
+        else f"- Location: {issue['file']} (no line number: this was found by attacking the running app)",
         f"- Severity: {issue['severity']}",
         "- What the detectors reported:",
     ]

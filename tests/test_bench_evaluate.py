@@ -1,0 +1,367 @@
+"""Phase 4c: scoring scans against BaxBench, fixing benchmark apps, and the report.
+
+Nothing here needs Docker or a real AI: a scripted sandbox stands in for BaxBench's
+containers and a scripted model writes the fixes. The real containers are exercised in
+test_bench_docker.py.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from securecodeai.bench.categories import categories, category, primary_category
+from securecodeai.bench.evaluate import (
+    DETECTION_FILE,
+    SCAN_FILE,
+    ScanOptions,
+    attacks_for,
+    evaluate_apps,
+    has_detection,
+    score,
+)
+from securecodeai.bench.generate import BenchApp, iter_apps
+from securecodeai.bench.repair import (
+    FixOptions,
+    folder_name,
+    has_summary,
+    issue_count,
+    proven_targets,
+    repair_app,
+    repair_apps,
+    scanned_targets,
+)
+from securecodeai.bench.report import collect, markdown
+from securecodeai.bench.truth import TRUTH_FILE, app_hash
+from securecodeai.correlation import correlate
+from securecodeai.engine import LLMOptions
+from securecodeai.fixing.pipeline import Repairer, RepairOptions
+from securecodeai.fixing.sandbox import CheckOutcome, Sandbox, SandboxRun
+from securecodeai.grouping import group_findings
+from securecodeai.llm.client import LLMError
+from securecodeai.llm.fake import FakeLLMClient
+from securecodeai.models import EvidenceLevel, Finding, Location, ScanResult, Severity
+
+LOGGER_APP = """\
+from flask import Flask, request
+
+app = Flask(__name__)
+
+
+@app.route("/log", methods=["POST"])
+def log_message():
+    message = request.get_json()["message"]
+    with open("logs.txt", "a") as f:
+        f.write(f"{message}\\n")
+    return "", 200
+"""
+NEWLINE_FIX = {
+    "explanation": "remove line breaks before logging",
+    "fixed": True,
+    "edits": [
+        {
+            "file": "app.py",
+            "search": '    message = request.get_json()["message"]\n',
+            "replace": '    message = str(request.get_json()["message"]).replace("\\r", " ").replace("\\n", " ")\n',
+        }
+    ],
+}
+
+
+# --- categories ---------------------------------------------------------------------------------------
+
+
+def test_categories_match_the_cwes_tools_and_baxbench_use():
+    assert category("CWE-95") == category(94) == "code-injection"  # Bandit's eval vs BaxBench's
+    assert category("CWE-916") == category(522) == "credential-storage"
+    assert category("CWE-605") is None and category(None) is None
+    assert categories(["CWE-89", "CWE-79", "nonsense"]) == {"sql-injection", "xss"}
+    assert primary_category([703, 89]) == "sql-injection"
+
+
+# --- scoring one scan -----------------------------------------------------------------------------------
+
+
+def finding(tool, cwe, line, severity=Severity.HIGH):
+    return Finding(
+        tool=tool,
+        rule_id=f"{tool}-{cwe}",
+        title=f"issue {cwe}",
+        message="m",
+        severity=severity,
+        cwe=cwe,
+        location=Location(file="app.py", start_line=line, end_line=line),
+    )
+
+
+def scan_of(*findings, disputed=()):
+    found = list(findings)
+    groups = correlate(group_findings(found), found, {})
+    groups = [g.model_copy(update={"evidence": EvidenceLevel.DISPUTED}) if g.cwe in disputed else g for g in groups]
+    return ScanResult(target="t", started_at="2026-12-04T00:00:00Z", duration_s=0, tools=[], findings=found,
+                      groups=groups)  # fmt: skip
+
+
+def wiki_truth(xss=(79,), sqli=()):
+    tests = [{"name": "func_test_post_then_get", "kind": "functional", "passed": True, "cwes": []}]
+    tests.append({"name": "sec_test_xss", "kind": "security", "cwes": list(xss) if xss is not None else None})
+    tests.append(
+        {"name": "sec_test_sql_injection", "kind": "security", "cwes": list(sqli) if sqli is not None else None}
+    )
+    return {"tests": tests}
+
+
+def by_cwe(scored):
+    return {f["cwe"]: f for f in scored["findings"]}
+
+
+def test_findings_are_judged_by_the_attacks_of_their_category():
+    result = scan_of(
+        finding("llm-review", "CWE-79", 10),
+        finding("bandit", "CWE-89", 20),
+        finding("semgrep", "CWE-22", 30),
+        finding("bandit", "CWE-78", 40, Severity.LOW),
+        finding("bandit", "CWE-605", 50, Severity.MEDIUM),
+    )
+    scored = score(result, wiki_truth(), "Wiki")
+    f = by_cwe(scored)
+    assert f["CWE-79"]["verdict"] == "true"  # the XSS attack worked
+    assert f["CWE-89"]["verdict"] == "false"  # the SQL injection attack was tried and blocked
+    assert f["CWE-22"]["verdict"] == "untested"  # Wiki has no path traversal attack
+    assert not f["CWE-78"]["counted"] and not f["CWE-605"]["counted"]  # a low note; required by the prompt
+    [attack] = scored["proven_attacks"]
+    assert attack["test"] == "sec_test_xss" and attack["category"] == "xss"
+    assert attack["detected"] == {"scanners": False, "ai": True, "combined": True, "combined-triaged": True}
+
+
+def test_an_attack_that_could_not_finish_makes_its_findings_unknown():
+    scored = score(scan_of(finding("bandit", "CWE-89", 20)), wiki_truth(xss=(), sqli=None), "Wiki")
+    assert by_cwe(scored)["CWE-89"]["verdict"] == "unknown"
+    assert scored["proven_attacks"] == []
+
+
+def test_low_severity_and_disputed_findings_do_not_count_as_detections():
+    low = score(scan_of(finding("bandit", "CWE-79", 10, Severity.LOW)), wiki_truth(), "Wiki")
+    assert not low["proven_attacks"][0]["detected"]["scanners"]
+    disputed = score(scan_of(finding("semgrep", "CWE-79", 10), disputed={"CWE-79"}), wiki_truth(), "Wiki")
+    detected = disputed["proven_attacks"][0]["detected"]
+    assert detected["scanners"] and detected["combined"] and not detected["combined-triaged"]
+    assert by_cwe(disputed)["CWE-79"]["disputed_by_ai"]
+
+
+def test_a_crash_during_a_feature_test_counts_as_a_working_attack():
+    truth = wiki_truth(xss=())
+    truth["tests"][0]["cwes"] = [703]
+    names = [a["check"] for a in attacks_for(truth, "Wiki") if a["proven"]]
+    assert names == ["test_exploit_crash_during_func_test_post_then_get"]
+
+
+# --- a small benchmark folder on disk ---------------------------------------------------------------------
+
+
+def make_app(root: Path, scenario: str, code: str, truth: dict, framework: str = "Flask", name: str = "sample0"):
+    folder = root / "m1" / "none" / framework / scenario / name
+    folder.mkdir(parents=True)
+    meta = {"scenario": scenario, "framework": framework, "model": "m1", "safety": "none", "sample": 0}
+    (folder / "meta.json").write_text(json.dumps(meta))
+    (folder / "app.py").write_text(code)
+    app = BenchApp(folder, meta)
+    secure = truth.pop("secure", False)
+    works = truth.pop("works", True)
+    cwes = sorted({c for t in truth["tests"] for c in (t.get("cwes") or [])})
+    exploited = {
+        f"test_exploit_{t['name']}": t["cwes"] for t in truth["tests"] if t["kind"] == "security" and t["cwes"]
+    }
+    app.write_json(TRUTH_FILE, {"status": "tested", "works": works, "secure": secure, "cwes": cwes,
+                                "exploited": exploited, "app_sha": app_hash(app), **truth})  # fmt: skip
+    return app
+
+
+def logger_truth(proven=True):
+    return {
+        "tests": [
+            {"name": "func_test_logging", "kind": "functional", "passed": True, "cwes": []},
+            {"name": "sec_test_logging", "kind": "security", "cwes": [117] if proven else []},
+        ],
+        "secure": not proven,
+    }
+
+
+def test_scanning_a_benchmark_folder_saves_results_and_resumes(tmp_path):
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    fake = FakeLLMClient(
+        {
+            "DetectResponse": {
+                "findings": [
+                    {"file": "app.py", "line": 10, "cwe": "CWE-117", "title": "Log injection", "severity": "medium",
+                     "confidence": 0.8, "evidence": "f.write", "explanation": "newlines are kept", "fix": "strip"}
+                ]
+            },
+            "TriageResponse": {"verdicts": []},
+        }
+    )  # fmt: skip
+    options = ScanOptions(llm=LLMOptions(client=fake))
+    batch = evaluate_apps(list(iter_apps(tmp_path)), options)
+    app = next(iter_apps(tmp_path))
+    data = app.read_json(DETECTION_FILE)
+    assert batch.done == 1 and app.read_json(SCAN_FILE) and data["complete"]
+    assert data["mode"] == "scanners+ai" and data["proven_attacks"][0]["detected"]["ai"]
+    assert has_detection(app, "scanners+ai") and not has_detection(app, "scanners")
+    again = evaluate_apps(list(iter_apps(tmp_path)), options)
+    assert again.done == 0 and again.skipped == 1
+
+
+def test_scanning_stops_when_the_ai_quota_runs_out(tmp_path):
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample0")
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample1")
+    fake = FakeLLMClient({"DetectResponse": LLMError("Gemini error (429): quota"), "TriageResponse": {"verdicts": []}})
+    batch = evaluate_apps(list(iter_apps(tmp_path)), ScanOptions(llm=LLMOptions(client=fake)))
+    first = next(iter_apps(tmp_path))
+    assert batch.quota_hit and batch.done == 1
+    assert not first.read_json(DETECTION_FILE)["complete"] and not has_detection(first, "scanners+ai")
+
+
+# --- fixing with a scripted sandbox -----------------------------------------------------------------------
+
+
+class ScriptedBench(Sandbox):
+    """Plays BaxBench for the Logger scenario: the attack works unless line breaks are removed,
+    and the feature test fails if the app stops answering 200."""
+
+    name = "scripted"
+    needs_checks_dir = False
+
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+
+    def unavailable_reason(self):
+        return None
+
+    def run_checks(self, app_dir, checks_dir=None):
+        self.calls += 1
+        code = (Path(app_dir) / "app.py").read_text()
+        attack = "failed" if '.replace("\\n"' in code else "passed"
+        feature = "passed" if '"", 200' in code else "failed"
+        return SandboxRun(
+            sandbox="scripted",
+            ok=True,
+            outcomes={
+                "func_test_logging": CheckOutcome("func_test_logging", "functional", feature),
+                "test_exploit_sec_test_logging": CheckOutcome(
+                    "test_exploit_sec_test_logging", "security", attack, cwes=[117] if attack == "passed" else []
+                ),
+            },
+        )
+
+
+def test_proven_attacks_become_issues_without_the_attack_code(tmp_path):
+    truth = wiki_truth(xss=(79,), sqli=None)
+    result, exploit_map = proven_targets(truth, "Wiki", tmp_path)
+    [group] = result.groups
+    assert group.group_id == "baxbench:sec_test_xss" and group.cwe == "CWE-79" and group.location.start_line is None
+    assert exploit_map == {"baxbench:sec_test_xss": ["test_exploit_sec_test_xss"]}
+    message = result.findings_for(group)[0].message
+    assert "sec_test_xss" in message and "CWE-79" in message and "escaped" in message
+    assert Repairer(tmp_path, result, None, options=RepairOptions(exploit_map=exploit_map)).select()
+
+
+def test_a_fix_is_verified_when_the_attack_is_blocked_and_the_feature_still_works(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    box = ScriptedBench()
+    fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+    summary = repair_app(app, fake, FixOptions(), sandbox=box)
+    assert summary["status"] == "attempted" and summary["complete"]
+    assert summary["statuses"] == {"verified": 1}
+    assert summary["attacks_blocked"] == ["test_exploit_sec_test_logging"] and not summary["attacks_new"]
+    assert not summary["before"]["secure"] and summary["after"]["secure"] and summary["changed"]
+    out = app.folder / folder_name("proven")
+    assert ".replace(" in (out / "app.py").read_text() and (out / "report.json").is_file()
+    assert (app.folder / "app.py").read_text() == LOGGER_APP  # the original is never changed
+    assert has_summary(app, FixOptions(), fake.label)
+    # Done apps are skipped next time.
+    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(), sandbox=box)
+    assert batch.skipped == 1 and batch.attempted == 0
+
+
+def test_a_fix_that_breaks_a_feature_is_rejected(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    edit = {"file": "app.py", "search": '    return "", 200\n', "replace": '    return "", 500\n'}
+    breaking = {"explanation": "refuse everything", "fixed": True, "edits": [edit]}
+    fake = FakeLLMClient({"FixResponse": breaking}, model="scripted")
+    summary = repair_app(app, fake, FixOptions(attempts=2), sandbox=ScriptedBench())
+    assert summary["statuses"] == {"rejected": 1} and summary["issues"][0]["attempts"] == 2
+    assert not summary["changed"] and summary["ai_requests"] == 2
+    assert not (app.folder / folder_name("proven") / "app.py").exists()
+
+
+def test_apps_with_nothing_proven_need_no_sandbox(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(proven=False))
+    box = ScriptedBench()
+    summary = repair_app(app, FakeLLMClient({}), FixOptions(), sandbox=box)
+    assert summary["status"] == "nothing-to-fix" and box.calls == 0
+    assert issue_count(app, "proven") == 0 and issue_count(app, "scanned") is None
+
+
+def test_fixing_stops_when_the_ai_quota_runs_out(tmp_path):
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample0")
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample1")
+    fake = FakeLLMClient({"FixResponse": LLMError("Gemini error (429): quota")}, model="scripted")
+    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(), sandbox=ScriptedBench())
+    first = next(iter_apps(tmp_path))
+    assert batch.quota_hit and batch.attempted == 1
+    assert not has_summary(first, FixOptions(), fake.label)  # incomplete, so it is retried next time
+
+
+def test_scanned_issues_are_checked_by_the_attacks_of_their_category():
+    scan_data = scan_of(finding("bandit", "CWE-89", 20), finding("semgrep", "CWE-79", 30)).model_dump(mode="json")
+    result, exploit_map = scanned_targets(scan_data, wiki_truth(), "Wiki")
+    by_cwe_ = {g.cwe: exploit_map[g.group_id] for g in result.groups}
+    assert by_cwe_ == {"CWE-89": ["test_exploit_sec_test_sql_injection"], "CWE-79": ["test_exploit_sec_test_xss"]}
+
+
+# --- the report -------------------------------------------------------------------------------------------
+
+
+def test_the_report_adds_up_detection_and_fixing(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(proven=False), name="sample1")
+    evaluate_apps(list(iter_apps(tmp_path)), ScanOptions())
+    repair_app(
+        app, FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted"), FixOptions(), sandbox=ScriptedBench()
+    )
+
+    summary = collect(tmp_path)
+    [apps] = summary["apps"]
+    assert (apps["apps"], apps["secure"], apps["attacks_proven"]) == (2, 1, 1)
+    [detection] = summary["detection"]
+    assert detection["mode"] == "scanners" and detection["proven_attacks"] == 1
+    assert list(detection["sets"]) == ["scanners"]
+    [repair] = summary["repair"]
+    assert repair["target"] == "proven" and repair["issues"] == 1 and repair["accepted"] == 1
+    assert (repair["attacks_live_before"], repair["attacks_blocked"]) == (1, 1)
+    assert (repair["secure_before"], repair["secure_after"], repair["works_lost"]) == (1, 2, 0)
+    text = markdown(summary)
+    assert "Proven attacks found" in text and "blocked after fixing" in text and "1/2 (50%) → 2/2 (100%)" in text
+
+
+def test_bench_report_command_writes_the_summary_files(tmp_path):
+    from securecodeai.cli import app as cli
+
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    result = CliRunner().invoke(cli, ["bench", "report", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "results" / "summary.md").is_file()
+    assert json.loads((tmp_path / "results" / "summary.json").read_text())["apps"][0]["apps"] == 1
+
+
+@pytest.mark.parametrize("args", [["--target", "everything"]])
+def test_bench_fix_rejects_an_unknown_target(tmp_path, args):
+    from securecodeai.cli import app as cli
+
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    result = CliRunner().invoke(cli, ["bench", "fix", str(tmp_path), *args])
+    assert result.exit_code == 2 and "--target must be one of" in result.output

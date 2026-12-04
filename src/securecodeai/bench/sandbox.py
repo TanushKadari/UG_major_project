@@ -67,6 +67,7 @@ class BenchTestResult:
 
 class BenchSandbox(Sandbox):
     name = "bench"
+    needs_checks_dir = False  # BaxBench's tests come with the scenario
 
     def __init__(
         self,

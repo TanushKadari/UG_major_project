@@ -2,7 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 4 (benchmark) in progress: 4a and 4b done** (BaxBench's tests run in our sandbox; the AI writes and BaxBench grades the apps). See [Roadmap](#roadmap).
+> Status: **Phase 4 (benchmark) done: 4a, 4b and 4c** (BaxBench's tests run in our sandbox; the AI writes the apps, BaxBench grades them, SecureCodeAI scans and fixes them, and BaxBench's attacks judge the fixes). See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -189,6 +189,11 @@ securecodeai bench test tests/fixtures/bench/login_vulnerable -s Login
 securecodeai bench generate                 # the AI writes 50 apps from BaxBench's prompts (resumable)
 securecodeai bench truth                    # BaxBench's tests grade every app
 securecodeai bench status                   # works / correct and secure / attackable, per model
+
+securecodeai bench scan                     # SecureCodeAI scans every app; scored against the attacks
+securecodeai bench scan --llm               # ... with the AI reviewer and triage
+securecodeai bench fix                      # fix what the attacks proved; the attacks judge each fix
+securecodeai bench report                   # detection and fixing tables -> benchmark/results/
 ```
 
 Details, and why the bench container differs from the Phase 3 sandbox: [docs/phase4-notes.md](docs/phase4-notes.md).
@@ -234,7 +239,8 @@ src/securecodeai/
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
   llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
   fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
-  bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth
+  bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth,
+                     scan scoring (evaluate, categories), fixing (repair), report
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names; sandbox/ = Dockerfile + isolation probe;
                      baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest
@@ -284,8 +290,8 @@ ruff check src tests && ruff format src tests
   `validated_*` or `allowed_*` as sanitizers. An empty function with such a name would also
   pass. That is exactly the kind of "fake fix" the Phase 3 exploit gate must catch.
 * **Attack checks are written per app.** The exploit gate is only as good as the checks in the
-  `*_checks` folder. Projects without checks get scanner-only verification at best. Phase 4
-  brings checks for the benchmark scenarios.
+  `*_checks` folder. Projects without checks get scanner-only verification at best. For the
+  benchmark apps, BaxBench's attacks are the checks (`securecodeai bench fix`).
 * **The sandbox runs modern library versions,** not the app's pinned ones, so the attack checks
   test the code's logic. Dependency fixes are verified by re-scanning instead.
 * **The fixture numbers are not results.** The rules were written alongside the fixtures, so
@@ -299,7 +305,7 @@ ruff check src tests && ruff format src tests
 | 1 | Scanner layer: Bandit, Semgrep rules, pip-audit, package checker, grouping, CLI | done |
 | 2 | AI reviewer (detect + triage), evidence levels, Gemini/Ollama clients, caching | done |
 | 3 | Docker sandbox, fix generator, verification gates | done |
-| 4 | Benchmark: BaxBench Python scenarios + own scenarios, multi-model generation | in progress (4a, 4b done) |
+| 4 | Benchmark: BaxBench scenarios, app generation, scan scoring, attack-verified fixing | done |
 | 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | |
 | 6 | API / dashboard / GitHub Action, report | |
 

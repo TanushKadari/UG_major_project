@@ -99,6 +99,7 @@ class SandboxRun:
 
 class Sandbox(ABC):
     name = "base"
+    needs_checks_dir = True  # False for sandboxes that bring their own checks (the BaxBench one)
 
     def __init__(self, timeout: int = DEFAULT_TIMEOUT) -> None:
         self.timeout = timeout

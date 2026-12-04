@@ -289,7 +289,9 @@ def _same_dependency_issue(old: FindingGroup, new: FindingGroup, old_scan: ScanR
 # --- G4 and G5: exploit and regression ---------------------------------------------------------------
 
 
-def exploit_gate(exploit: str | None, baseline: SandboxRun | None, after: SandboxRun | None) -> GateResult:
+def exploit_gate(exploit: str | list[str] | None, baseline: SandboxRun | None, after: SandboxRun | None) -> GateResult:
+    """`exploit`: the attack check(s) for this issue (BaxBench can have several per weakness)."""
+    targets = [exploit] if isinstance(exploit, str) else list(exploit or [])
     if baseline is None or after is None:
         return _result(GateName.EXPLOIT, GateStatus.SKIPPED, "no attack checks available for this project")
     if not baseline.ok:
@@ -300,25 +302,36 @@ def exploit_gate(exploit: str | None, baseline: SandboxRun | None, after: Sandbo
     reopened = [
         name
         for name, outcome in baseline.exploits.items()
-        if name != exploit and not outcome.passed and after.passed(name)
+        if name not in targets and not outcome.passed and after.passed(name)
     ]
     reopened_details = [f"this attack was blocked before and works now: {name}" for name in reopened]
+    reopen_failure = _result(GateName.EXPLOIT, GateStatus.FAILED, "the fix re-opens another attack", reopened_details)
 
-    if exploit is None:
-        if reopened:
-            return _result(GateName.EXPLOIT, GateStatus.FAILED, "the fix re-opens another attack", reopened_details)
-        return _result(GateName.EXPLOIT, GateStatus.SKIPPED, "no attack check exists for this issue")
-    if not baseline.passed(exploit):
-        outcome = baseline.outcomes.get(exploit)
+    if not targets:
+        return (
+            reopen_failure
+            if reopened
+            else _result(GateName.EXPLOIT, GateStatus.SKIPPED, "no attack check exists for this issue")
+        )
+    live = [name for name in targets if baseline.passed(name)]
+    if not live:
+        outcome = baseline.outcomes.get(targets[0])
         why = f" ({outcome.message})" if outcome and outcome.message else ""
-        if reopened:
-            return _result(GateName.EXPLOIT, GateStatus.FAILED, "the fix re-opens another attack", reopened_details)
-        return _result(GateName.EXPLOIT, GateStatus.SKIPPED, f"the attack did not work on the original code{why}")
-    if after.passed(exploit):
-        return _result(GateName.EXPLOIT, GateStatus.FAILED, f"the attack still works ({exploit})", reopened_details)
+        return (
+            reopen_failure
+            if reopened
+            else _result(GateName.EXPLOIT, GateStatus.SKIPPED, f"the attack did not work on the original code{why}")
+        )
+    still = [name for name in live if after.passed(name)]
+    if still:
+        return _result(
+            GateName.EXPLOIT, GateStatus.FAILED, f"the attack still works ({', '.join(still)})", reopened_details
+        )
     if reopened:
-        return _result(GateName.EXPLOIT, GateStatus.FAILED, "the fix re-opens another attack", reopened_details)
-    return _result(GateName.EXPLOIT, GateStatus.PASSED, f"the attack worked before and is blocked now ({exploit})")
+        return reopen_failure
+    return _result(
+        GateName.EXPLOIT, GateStatus.PASSED, f"the attack worked before and is blocked now ({', '.join(live)})"
+    )
 
 
 def regression_gate(baseline: SandboxRun | None, after: SandboxRun | None) -> GateResult:
