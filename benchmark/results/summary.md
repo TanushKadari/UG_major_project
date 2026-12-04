@@ -1,6 +1,6 @@
 # SecureCodeAI benchmark results
 
-Generated 2026-12-04T15:51:51+00:00 from `benchmark/` by `securecodeai bench report`. Every number below is computed from the result files in that folder; nothing is typed in by hand.
+Generated 2026-12-04T16:44:55+00:00 from `benchmark/` by `securecodeai bench report`. Every number below is computed from the result files in that folder; nothing is typed in by hand.
 
 ## The apps
 
@@ -35,9 +35,9 @@ How to read this: a proven attack counts as found when a finding falls in the sa
 | Resource exhaustion | 4 | 0 | 2 | 2 | 2 | 0 | 1 | 1 | 1 |
 | Input validation | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-## Fixing (gemini-3.5-flash-lite, target: proven)
+## Fixing (gemini-3.5-flash-lite, target: proven, settings: original)
 
-Target 'proven': every attack that worked became an issue to fix. Fixes by gemini:gemini-3.5-flash-lite (28 AI requests). 19 apps had something to fix, 21 issues in all.
+Target 'proven': every attack that worked became an issue to fix. Settings: 2 tries per issue. Fixes by gemini:gemini-3.5-flash-lite (28 AI requests). 19 apps had something to fix, 21 issues in all.
 
 | Result | Issues |
 |---|---|
@@ -62,3 +62,26 @@ Target 'proven': every attack that worked became an issue to fix. Fixes by gemin
 | Log injection | 2 | 2 | 2 |
 | Resource exhaustion | 4 | 2 | 2 |
 | Input validation | 1 | 0 | 0 |
+
+### How the AI's fixes held up
+
+Counted per attempt (one AI answer each). 'Static checks' means: the edit applied, the code compiles, it doesn't cheat, and the scanners found nothing new. A tool that trusted the AI and checked only that would have accepted every fix in that row.
+
+| Attempts | Value |
+|---|---|
+| Attempts (AI answers + AI errors) | 30 |
+| The AI said its fix works | 28/28 (100%) |
+| ... and it really did (passed every check) | 11/28 (39%) |
+| ... but it didn't (false claims) | 17/28 (61%) |
+| Passed the static checks | 24 |
+| ... but the attack or a feature test rejected it | 13/24 (54%) |
+| Accepted fixes the scanners alone could have confirmed | 0/11 (0%) |
+
+| Why attempts failed (an attempt can fail more than one check) | Attempts |
+|---|---|
+| the edit could not be applied (or didn't compile) | 4 |
+| the attack still worked | 11 |
+| a feature that worked broke | 3 |
+| the AI gave no usable answer | 2 |
+
+Accepted fixes by try: try 1: 10, try 2: 1.

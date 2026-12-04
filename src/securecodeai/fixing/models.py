@@ -123,6 +123,7 @@ class IssueRepair(BaseModel):
     attempts: list[Attempt] = Field(default_factory=list)
     status: RepairStatus = RepairStatus.ERROR
     note: str | None = None
+    ai_outages: int = Field(default=0, description="Tries repeated because the AI was briefly unavailable")
 
     @property
     def final(self) -> Attempt | None:

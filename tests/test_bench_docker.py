@@ -111,7 +111,7 @@ def test_fixing_a_generated_app_with_baxbench_as_the_judge(tmp_path):
            "edits": [{"file": "app.py", "search": old, "replace": new}]}  # fmt: skip
     summary = repair_app(app, FakeLLMClient({"FixResponse": fix}, model="scripted"),
                          FixOptions(image=bench_image(), workers=3, timeout=120))  # fmt: skip
-    assert summary["statuses"] == {"verified": 1}, summary["issues"]
+    assert summary["variant"] == "improved" and summary["statuses"] == {"verified": 1}, summary["issues"]
     assert summary["before"]["works"] and summary["after"]["works"]
     assert 22 not in summary["after"]["cwes"] and not summary["attacks_new"]
     [repair] = collect(tmp_path)["repair"]

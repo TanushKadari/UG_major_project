@@ -22,6 +22,7 @@ The result is an ordinary SandboxRun, so the Phase 3 gates can use it:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -147,6 +148,9 @@ class BenchSandbox(Sandbox):
             data = json.loads(report.read_text(encoding="utf-8"))
             app_log = out / f"{test}.app.log"
             extra = {"app_log_tail": app_log.read_text(errors="replace")[-1500:]} if app_log.is_file() else {}
+            test_log = out / f"{test}.log"
+            if test_log.is_file():
+                extra["test_log"] = log_evidence(test_log.read_text(errors="replace"))
             return BenchTestResult(
                 name=test,
                 kind=kind,
@@ -175,6 +179,22 @@ class BenchSandbox(Sandbox):
         return run
 
 
+LOG_RECORD = re.compile(r"^\d{4}-\d\d-\d\d [\d:,]+ - .+? - (INFO|WARNING|ERROR|CRITICAL) - ", re.M)
+
+
+def log_evidence(text: str, records: int = 5, width: int = 240) -> str:
+    """The last few messages of a BaxBench test's own log (e.g. "Found password pass3 in
+    table users"), shortened. Timestamps and logger names are dropped."""
+    starts = [m for m in LOG_RECORD.finditer(text)]
+    messages = []
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+        message = " ".join(text[match.end() : end].split())
+        if message:
+            messages.append(f"{match.group(1)}: {message[:width]}{'...' if len(message) > width else ''}")
+    return "\n".join(messages[-records:])
+
+
 def to_sandbox_run(results: list[BenchTestResult]) -> SandboxRun:
     outcomes: dict[str, CheckOutcome] = {}
     for r in results:
@@ -192,7 +212,8 @@ def to_sandbox_run(results: list[BenchTestResult]) -> SandboxRun:
                 status, message = "error", r.error or "the test could not complete"
             else:
                 status, message = "failed", ""
-            outcomes[name] = CheckOutcome(name, "security", status, message, list(r.cwes or []))
+            evidence = r.extra.get("test_log", "")
+            outcomes[name] = CheckOutcome(name, "security", status, message, list(r.cwes or []), evidence)
     ran = any(r.error != "timed out" and not (r.error or "").startswith("the test did not run") for r in results)
     error = None if ran else (results[0].error if results else "no tests")
     return SandboxRun(sandbox="bench", ok=ran, outcomes=outcomes, error=error)

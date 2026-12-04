@@ -41,6 +41,13 @@ class LLMError(RuntimeError):
     """The LLM could not produce a usable answer (network, quota, bad key, bad output)."""
 
 
+def is_transient_error(text: str | None) -> bool:
+    """True when the AI was briefly unavailable (no connection, overloaded, server error):
+    trying again in a minute usually works, and it says nothing about the request itself."""
+    text = text or ""
+    return "could not reach Gemini" in text or bool(re.search(r"\(50[0234]\)|Gemini error 50[0234]\b", text))
+
+
 def is_quota_error(error: BaseException) -> bool:
     """True for a 429 (per-minute or daily quota): retrying straight away won't help."""
     return "(429)" in str(error)

@@ -50,6 +50,7 @@ def issue_summary(group: FindingGroup, findings: list[Finding]) -> dict:
         "severity": group.severity.value,
         "reports": reports or [("scan", "-", group.title)],
         "suggestions": suggestions[:3],
+        "evidence": list(dict.fromkeys(f.evidence for f in findings if f.evidence))[:2],
     }
 
 

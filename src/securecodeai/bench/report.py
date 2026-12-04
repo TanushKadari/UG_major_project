@@ -15,7 +15,7 @@ from pathlib import Path
 from securecodeai.bench.categories import LABELS, PRIMARY_ORDER
 from securecodeai.bench.evaluate import DETECTION_FILE, TOOL_SETS
 from securecodeai.bench.generate import iter_apps
-from securecodeai.bench.repair import SUMMARY_FILE, TARGETS, folder_name
+from securecodeai.bench.repair import REPORT_FILE, SUMMARY_FILE
 from securecodeai.bench.truth import TRUTH_FILE
 from securecodeai.fixing.models import ACCEPTED
 
@@ -89,7 +89,77 @@ def _detection(rows: list[dict], model: str, mode: str) -> dict:
     }
 
 
-def _repair(items: list[tuple[dict, dict | None]], model: str, target: str) -> dict:
+GATE_ORDER = ("apply", "honest", "rescan", "exploit", "regression")
+FAILED_CHECK_LABELS = {
+    "apply": "the edit could not be applied (or didn't compile)",
+    "honest": "it cheated (suppression comment, deleted feature, fake check)",
+    "rescan": "the scanners found a new problem",
+    "exploit": "the attack still worked",
+    "regression": "a feature that worked broke",
+    "ai-error": "the AI gave no usable answer",
+    "unverified": "nothing could confirm it",
+}
+
+
+def _gate(attempt: dict, name: str) -> str | None:
+    return next((g["status"] for g in attempt.get("gates", []) if g["gate"] == name), None)
+
+
+def attempt_stats(reports: list[dict]) -> dict:
+    """How the AI's fixes held up, attempt by attempt (from repair-*/report.json).
+
+    * claimed fixed: the AI said its fix removes the weakness
+    * static checks only: the fix applied, compiled, didn't cheat and the scanners found
+      nothing new. A pipeline that trusts the AI plus static checks would accept these.
+    * all checks: also the attack is blocked and every feature still works
+    """
+    issues = [i for r in reports for i in r.get("issues", [])]
+    attempts = [a for i in issues for a in i.get("attempts", [])]
+    answered = [a for a in attempts if a.get("claimed_fixed") is not None]
+    accepted = [a for a in attempts if a["status"] in ACCEPTED_VALUES]
+    claimed = [a for a in answered if a["claimed_fixed"]]
+    static_ok = [
+        a
+        for a in answered
+        if _gate(a, "apply") == "passed" and _gate(a, "honest") == "passed" and _gate(a, "rescan") != "failed"
+    ]
+    static_wrong = [a for a in static_ok if "failed" in (_gate(a, "exploit"), _gate(a, "regression"))]
+    failed_checks: Counter = Counter()
+    for a in attempts:
+        if a["status"] in ACCEPTED_VALUES:
+            continue
+        if a.get("claimed_fixed") is None:
+            failed_checks["ai-error"] += 1
+            continue
+        failed = [g for g in GATE_ORDER if _gate(a, g) == "failed"]
+        failed_checks.update(failed or ["unverified"])
+    accepted_on: Counter = Counter()
+    for issue in issues:
+        for a in issue.get("attempts", []):
+            if a["status"] in ACCEPTED_VALUES:
+                accepted_on[str(a["number"])] += 1
+    return {
+        "attempts": len(attempts),
+        "answered": len(answered),
+        "claimed_fixed": len(claimed),
+        "false_claims": sum(1 for a in claimed if a["status"] not in ACCEPTED_VALUES),
+        "accepted": len(accepted),
+        "static_ok": len(static_ok),
+        "static_ok_but_wrong": len(static_wrong),
+        "scanner_confirmed": sum(1 for a in accepted if _gate(a, "rescan") == "passed"),
+        "failed_checks": {k: failed_checks[k] for k in [*GATE_ORDER, "unverified", "ai-error"] if failed_checks[k]},
+        "accepted_on_attempt": dict(sorted(accepted_on.items())),
+        "ai_outages": sum(i.get("ai_outages", 0) for i in issues),
+    }
+
+
+def _repair(
+    items: list[tuple[dict, dict | None]],
+    model: str,
+    target: str,
+    variant: str = "original",
+    reports: list[dict] | None = None,
+) -> dict:
     """items: (ground truth, repair summary or None) for every tested app of this model."""
     tried = [s for _, s in items if s and s["status"] == "attempted"]
     issues = [i for s in tried for i in s["issues"]]
@@ -113,9 +183,12 @@ def _repair(items: list[tuple[dict, dict | None]], model: str, target: str) -> d
         entry["verified"] += issue["status"] in ACCEPTED_VALUES
         entry["attack_blocked"] += issue["status"] in ("verified", "verified-scanner-disagrees")
     order = {c: i for i, c in enumerate(PRIMARY_ORDER)}
+    settings = next((s.get("settings") for s in tried if s.get("settings")), None)
     return {
         "model": model,
         "target": target,
+        "variant": variant,
+        "settings": settings or {"attempts": next((s.get("attempts_per_issue") for s in tried), None)},
         "fix_model": next((s.get("fix_model") for s in tried if s.get("fix_model")), None),
         "apps_total": len(items),
         "apps_attempted": len(tried),
@@ -139,11 +212,12 @@ def _repair(items: list[tuple[dict, dict | None]], model: str, target: str) -> d
             c: {"label": LABELS.get(c, c), **dict(e)}
             for c, e in sorted(cats.items(), key=lambda kv: (order.get(kv[0], 99), kv[0]))
         },
+        "attempt_stats": attempt_stats(reports or []),
     }
 
 
-def collect(root: Path) -> dict:
-    apps = list(iter_apps(root))
+def collect(root: Path, samples: list[int] | None = None) -> dict:
+    apps = [a for a in iter_apps(root) if not samples or a.meta.get("sample") in samples]
     tested: dict[str, list] = {}
     detections: dict[tuple[str, str], list[dict]] = {}
     for app in apps:
@@ -169,13 +243,24 @@ def collect(root: Path) -> dict:
         )
     repair = []
     for model, members in sorted(tested.items()):
-        for target in TARGETS:
-            items = [(t, a.read_json(f"{folder_name(target)}/{SUMMARY_FILE}")) for a, t in members]
-            if any(s for _, s in items):
-                repair.append(_repair(items, model, target))
+        folders = sorted({d.name for a, _ in members for d in a.folder.glob("repair-*") if d.is_dir()})
+        for folder in sorted(folders, key=lambda f: (f != "repair-proven", f)):
+            items = [(t, a.read_json(f"{folder}/{SUMMARY_FILE}")) for a, t in members]
+            found = [s for _, s in items if s]
+            if not found:
+                continue
+            target = found[0].get("target") or folder.split("-")[1]
+            variant = found[0].get("variant") or "original"
+            reports = [
+                a.read_json(f"{folder}/{REPORT_FILE}") or {}
+                for (a, _), (_, s) in zip(members, items, strict=True)
+                if s and s["status"] == "attempted"
+            ]
+            repair.append(_repair(items, model, target, variant, reports))
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "root": str(root),
+        "samples": samples or "all",
         "apps": overview,
         "detection": [_detection(rows, model, mode) for (model, mode), rows in sorted(detections.items())],
         "repair": repair,
@@ -210,7 +295,13 @@ def markdown(summary: dict) -> str:
     out = [
         "# SecureCodeAI benchmark results",
         "",
-        f"Generated {summary['generated_at']} from `{summary['root']}/` by `securecodeai bench report`. "
+        f"Generated {summary['generated_at']} from `{summary['root']}/`"
+        + (
+            f" (samples {', '.join(map(str, summary['samples']))} only)"
+            if isinstance(summary.get("samples"), list)
+            else ""
+        )
+        + " by `securecodeai bench report`. "
         "Every number below is computed from the result files in that folder; nothing is typed in by hand.",
         "",
         "## The apps",
@@ -290,11 +381,21 @@ def markdown(summary: dict) -> str:
             if r["target"] == "proven"
             else "SecureCodeAI's own scan findings were fixed"
         )
+        settings = r.get("settings") or {}
+        described = ", ".join(
+            part
+            for part in (
+                f"{settings['attempts']} tries per issue" if settings.get("attempts") else "",
+                "attack evidence shown to the AI" if settings.get("evidence") else "",
+                "AI outages waited out" if settings.get("outage_retries") else "",
+            )
+            if part
+        )
         out += [
-            f"## Fixing ({r['model']}, target: {r['target']})",
+            f"## Fixing ({r['model']}, target: {r['target']}, settings: {r.get('variant', 'original')})",
             "",
-            f"Target '{r['target']}': {what}. Fixes by {r['fix_model'] or '-'} ({_requests(r)}). "
-            f"{r['apps_attempted']} apps had something to fix, {r['issues']} issues in all.",
+            f"Target '{r['target']}': {what}. Settings: {described or '-'}. Fixes by {r['fix_model'] or '-'} "
+            f"({_requests(r)}). {r['apps_attempted']} apps had something to fix, {r['issues']} issues in all.",
             "",
         ]
         statuses = r["statuses"]
@@ -325,6 +426,45 @@ def markdown(summary: dict) -> str:
                     for c in r["by_category"].values()
                 ],  # fmt: skip
             )
+        stats = r.get("attempt_stats") or {}
+        if stats.get("attempts"):
+            out += [
+                "### How the AI's fixes held up",
+                "",
+                "Counted per attempt (one AI answer each). 'Static checks' means: the edit applied, the code "
+                "compiles, it doesn't cheat, and the scanners found nothing new. A tool that trusted the AI and "
+                "checked only that would have accepted every fix in that row.",
+                "",
+            ]
+            out += _table(
+                ["Attempts", "Value"],
+                [
+                    ["Attempts (AI answers + AI errors)", stats["attempts"]],
+                    ["The AI said its fix works", _frac(stats["claimed_fixed"], stats["answered"])],
+                    ["... and it really did (passed every check)", _frac(stats["accepted"], stats["answered"])],
+                    ["... but it didn't (false claims)", _frac(stats["false_claims"], stats["claimed_fixed"])],
+                    ["Passed the static checks", stats["static_ok"]],
+                    [
+                        "... but the attack or a feature test rejected it",
+                        _frac(stats["static_ok_but_wrong"], stats["static_ok"]),
+                    ],
+                    [
+                        "Accepted fixes the scanners alone could have confirmed",
+                        _frac(stats["scanner_confirmed"], stats["accepted"]),
+                    ],
+                ],  # fmt: skip
+            )
+            if stats.get("failed_checks"):
+                out += _table(
+                    ["Why attempts failed (an attempt can fail more than one check)", "Attempts"],
+                    [[FAILED_CHECK_LABELS.get(k, k), v] for k, v in stats["failed_checks"].items()],
+                )
+            if stats.get("accepted_on_attempt"):
+                tries = ", ".join(f"try {k}: {v}" for k, v in stats["accepted_on_attempt"].items())
+                out += [f"Accepted fixes by try: {tries}."]
+            if stats.get("ai_outages"):
+                out += [f"The AI was briefly unavailable {stats['ai_outages']} times; those tries were repeated."]
+            out += [""]
         notes = []
         if r["apps_not_done"]:
             notes.append(f"{r['apps_not_done']} apps not fixed yet (run `bench fix` again).")
@@ -339,8 +479,8 @@ def markdown(summary: dict) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def write(root: Path, out_dir: Path | None = None) -> tuple[dict, Path]:
-    summary = collect(root)
+def write(root: Path, out_dir: Path | None = None, samples: list[int] | None = None) -> tuple[dict, Path]:
+    summary = collect(root, samples)
     out_dir = out_dir or root / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

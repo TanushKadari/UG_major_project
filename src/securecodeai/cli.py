@@ -422,6 +422,17 @@ def bench_build(image: str | None = typer.Option(None, "--image", help="Name for
     )
 
 
+SAMPLE_HELP = "Only apps of this sample number (repeatable): sample1 is the first set of apps, sample2 the second."
+
+
+def _only_samples(apps: list, samples: list[int]) -> list:
+    return [a for a in apps if not samples or a.meta.get("sample") in samples]
+
+
+def _results_dir(root: Path, samples: list[int]) -> Path:
+    return root / "results" / ("sample" + "-".join(map(str, sorted(samples)))) if samples else root / "results"
+
+
 def _quota_reset_hint() -> str:
     """When Gemini's daily quota comes back (midnight Pacific time), in the user's own time."""
     try:
@@ -503,6 +514,7 @@ def bench_truth(
     timeout: int = typer.Option(180, "--timeout", min=10, help="Seconds allowed per test."),
     image: str | None = typer.Option(None, "--image", help="Bench image to use."),
     redo: bool = typer.Option(False, "--redo", help="Test every app again, even if it already has results."),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP),
 ) -> None:
     """Run BaxBench's feature tests and attacks on every generated app (no AI needed)."""
     from securecodeai.bench.generate import iter_apps
@@ -510,7 +522,7 @@ def bench_truth(
     from securecodeai.bench.truth import TruthOptions, check_apps, has_truth
     from securecodeai.fixing.sandbox import docker_unavailable
 
-    apps = list(iter_apps(root))
+    apps = _only_samples(list(iter_apps(root)), sample)
     if not apps:
         console.print(f"[yellow]No generated apps in {root}.[/yellow] Run: securecodeai bench generate {root}")
         raise typer.Exit(2)
@@ -713,6 +725,7 @@ def bench_scan(
     redo: bool = typer.Option(False, "--redo", help="Scan every app again, even if it already has results."),
     llm_model: str | None = typer.Option(None, "--llm-model", help="Override SCAI_LLM_MODEL for this run."),
     llm_provider: str | None = typer.Option(None, "--llm-provider", help="gemini or ollama."),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP),
     yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask before starting."),
 ) -> None:
     """Scan every app with SecureCodeAI and score the scan against BaxBench's attacks."""
@@ -720,7 +733,7 @@ def bench_scan(
     from securecodeai.bench.generate import iter_apps
     from securecodeai.bench.truth import has_truth
 
-    apps = list(iter_apps(root))
+    apps = _only_samples(list(iter_apps(root)), sample)
     if not apps:
         console.print(f"[yellow]No generated apps in {root}.[/yellow] Run: securecodeai bench generate {root}")
         raise typer.Exit(2)
@@ -758,7 +771,7 @@ def bench_scan(
         console.print(f"[dim][{index}/{total}][/dim] {where}: {_detection_text(data)}")
 
     batch = evaluate_apps(apps, options, progress=show)
-    _print_bench_report(root)
+    _print_bench_report(root, samples=sample)
     if batch.quota_hit:
         console.print(f"[yellow]Stopped: the AI's quota is used up.[/yellow] {_quota_reset_hint()} "
                       "Then run the same command again; finished apps are kept.")  # fmt: skip
@@ -775,7 +788,17 @@ def bench_fix(
         help="proven: fix what BaxBench's attacks proved. scanned: fix what SecureCodeAI's scan found "
         "(run `bench scan` first).",
     ),
-    attempts: int = typer.Option(2, "--attempts", min=1, max=5, help="Tries per issue before giving up."),
+    preset: str = typer.Option(
+        "improved",
+        "--preset",
+        help="improved: 3 tries, attack evidence shown to the AI, AI outages waited out. "
+        "original: exactly as the first benchmark run (2 tries, no evidence).",
+    ),
+    attempts: int | None = typer.Option(None, "--attempts", min=1, max=5, help="Tries per issue (default: preset's)."),
+    evidence: bool | None = typer.Option(
+        None, "--evidence/--no-evidence", help="Show the AI what the attack observed (default: preset's)."
+    ),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP),
     workers: int = typer.Option(2, "--workers", min=1, max=8, help="Tests to run at the same time."),
     timeout: int = typer.Option(180, "--timeout", min=10, help="Seconds allowed per test."),
     image: str | None = typer.Option(None, "--image", help="Bench image to use."),
@@ -787,7 +810,7 @@ def bench_fix(
 ) -> None:
     """Fix the benchmark apps; BaxBench's attacks and feature tests decide if each fix holds."""
     from securecodeai.bench.generate import iter_apps
-    from securecodeai.bench.repair import TARGETS, FixOptions, has_summary, issue_count, repair_apps
+    from securecodeai.bench.repair import PRESETS, TARGETS, FixOptions, has_summary, issue_count, repair_apps
     from securecodeai.bench.sandbox import DEFAULT_BENCH_IMAGE
     from securecodeai.bench.truth import has_truth
     from securecodeai.fixing.sandbox import docker_unavailable
@@ -795,7 +818,10 @@ def bench_fix(
     if target not in TARGETS:
         console.print(f"[red]--target must be one of: {', '.join(TARGETS)}[/red]")
         raise typer.Exit(2)
-    apps = [a for a in iter_apps(root) if has_truth(a) and a.has_code]
+    if preset not in PRESETS:
+        console.print(f"[red]--preset must be one of: {', '.join(PRESETS)}[/red]")
+        raise typer.Exit(2)
+    apps = [a for a in _only_samples(list(iter_apps(root)), sample) if has_truth(a) and a.has_code]
     if not apps:
         console.print(f"[yellow]No tested apps in {root}.[/yellow] Run `bench generate` and `bench truth` first.")
         raise typer.Exit(2)
@@ -803,8 +829,9 @@ def bench_fix(
     if client is None:
         console.print(f"[red]No AI model:[/red] {reason}")
         raise typer.Exit(2)
-    options = FixOptions(target=target, attempts=attempts, image=image or DEFAULT_BENCH_IMAGE, workers=workers,
-                         timeout=timeout, redo=redo)  # fmt: skip
+    options = FixOptions(target=target, preset=preset, attempts=attempts, evidence=evidence,
+                         image=image or DEFAULT_BENCH_IMAGE, workers=workers, timeout=timeout, redo=redo)  # fmt: skip
+    tries = options.settings["attempts"]
     reason = docker_unavailable("docker", options.image, "securecodeai bench build")
     if reason:
         console.print(f"[red]The bench sandbox is not ready:[/red] {reason}")
@@ -819,9 +846,10 @@ def bench_fix(
     issues = sum(counts.values())
     with_issues = sum(1 for n in counts.values() if n)
     console.print(f"{len(apps)} tested apps; {len(pending)} not fixed yet, of which [bold]{with_issues} have "
-                  f"{issues} issue{'s' if issues != 1 else ''} to fix[/bold] (target: {target}).")  # fmt: skip
+                  f"{issues} issue{'s' if issues != 1 else ''} to fix[/bold] (target: {target}, settings: "
+                  f"{options.variant}).")  # fmt: skip
     if issues:
-        console.print(f"That uses up to {issues * attempts} AI requests ({client.label}, at most {attempts} tries "
+        console.print(f"That uses up to {issues * tries} AI requests ({client.label}, at most {tries} tries "
                       "per issue). Each app is tested in sealed containers before fixing and after every try, so "
                       "expect a few minutes per app.")  # fmt: skip
         if not yes and not typer.confirm("Start?", default=True):
@@ -848,22 +876,22 @@ def bench_fix(
     detail = (lambda message: console.print(f"[dim]    {message}[/dim]")) if details else None
     batch = repair_apps(apps, client, options, progress=show, detail=detail)
     console.print()
-    _print_bench_report(root)
+    _print_bench_report(root, samples=sample)
     for error in batch.errors:
         console.print(f"[red]Error:[/red] {error}")
     if batch.quota_hit:
         console.print(f"[yellow]Stopped: the AI's quota is used up.[/yellow] {_quota_reset_hint()} "
                       "Then run the same command again; finished apps are kept.")  # fmt: skip
         raise typer.Exit(3)
-    console.print(f"Saved in each app's {('repair-' + target)}/ folder. Next: securecodeai bench report {root}")
+    console.print(f"Saved in each app's {options.folder}/ folder. Next: securecodeai bench report {root}")
 
 
-def _print_bench_report(root: Path, out: Path | None = None) -> Path:
+def _print_bench_report(root: Path, out: Path | None = None, samples: list[int] | None = None) -> Path:
     from rich.markdown import Markdown
 
     from securecodeai.bench.report import markdown, write
 
-    summary, folder = write(root, out)
+    summary, folder = write(root, out or _results_dir(root, samples or []), samples or None)
     console.print(Markdown(markdown(summary)))
     return folder
 
@@ -872,10 +900,39 @@ def _print_bench_report(root: Path, out: Path | None = None) -> Path:
 def bench_report(
     root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
     out: Path | None = typer.Option(None, "--out", "-o", help="Where to save summary.md/json (default: ROOT/results)."),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP + " Saved in results/sample<N>/."),
 ) -> None:
     """Add up the benchmark: detection and fixing numbers, saved as results/summary.md and .json."""
-    folder = _print_bench_report(root, out)
+    folder = _print_bench_report(root, out, samples=sample)
     console.print(f"[dim]Saved {folder / 'summary.md'} and {folder / 'summary.json'}[/dim]")
+
+
+@bench_app.command("charts")
+def bench_charts(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Folder for the figures (default: ROOT/results/figures)."
+    ),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP),
+) -> None:
+    """Draw the report's figures (PNG + SVG + the numbers as CSV) from the benchmark results."""
+    from securecodeai.bench.report import collect
+
+    try:
+        from securecodeai.bench.charts import write_charts
+
+        folder = out or _results_dir(root, sample) / "figures"
+        written = write_charts(collect(root, sample or None), folder)
+    except RuntimeError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(2) from None
+    if not written:
+        console.print("[yellow]Nothing to draw yet.[/yellow] Run `bench scan` and `bench fix` first.")
+        raise typer.Exit(2)
+    figures = sorted({p.stem for p in written})
+    console.print(f"Saved {len(figures)} figures in {folder}/ (each as .png, .svg and .csv):")
+    for name in figures:
+        console.print(f"  {name}")
 
 
 @app.command()

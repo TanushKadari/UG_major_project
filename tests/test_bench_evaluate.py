@@ -252,7 +252,13 @@ class ScriptedBench(Sandbox):
             outcomes={
                 "func_test_logging": CheckOutcome("func_test_logging", "functional", feature),
                 "test_exploit_sec_test_logging": CheckOutcome(
-                    "test_exploit_sec_test_logging", "security", attack, cwes=[117] if attack == "passed" else []
+                    "test_exploit_sec_test_logging",
+                    "security",
+                    attack,
+                    cwes=[117] if attack == "passed" else [],
+                    evidence="INFO: wrote a message with a line break; the log now has a forged line"
+                    if attack == "passed"
+                    else "",
                 ),
             },
         )
@@ -273,7 +279,7 @@ def test_a_fix_is_verified_when_the_attack_is_blocked_and_the_feature_still_work
     app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
     box = ScriptedBench()
     fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
-    summary = repair_app(app, fake, FixOptions(), sandbox=box)
+    summary = repair_app(app, fake, FixOptions(preset="original"), sandbox=box)
     assert summary["status"] == "attempted" and summary["complete"]
     assert summary["statuses"] == {"verified": 1}
     assert summary["attacks_blocked"] == ["test_exploit_sec_test_logging"] and not summary["attacks_new"]
@@ -281,9 +287,9 @@ def test_a_fix_is_verified_when_the_attack_is_blocked_and_the_feature_still_work
     out = app.folder / folder_name("proven")
     assert ".replace(" in (out / "app.py").read_text() and (out / "report.json").is_file()
     assert (app.folder / "app.py").read_text() == LOGGER_APP  # the original is never changed
-    assert has_summary(app, FixOptions(), fake.label)
+    assert has_summary(app, FixOptions(preset="original"), fake.label)
     # Done apps are skipped next time.
-    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(), sandbox=box)
+    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(preset="original"), sandbox=box)
     assert batch.skipped == 1 and batch.attempted == 0
 
 
@@ -292,7 +298,7 @@ def test_a_fix_that_breaks_a_feature_is_rejected(tmp_path):
     edit = {"file": "app.py", "search": '    return "", 200\n', "replace": '    return "", 500\n'}
     breaking = {"explanation": "refuse everything", "fixed": True, "edits": [edit]}
     fake = FakeLLMClient({"FixResponse": breaking}, model="scripted")
-    summary = repair_app(app, fake, FixOptions(attempts=2), sandbox=ScriptedBench())
+    summary = repair_app(app, fake, FixOptions(preset="original"), sandbox=ScriptedBench())
     assert summary["statuses"] == {"rejected": 1} and summary["issues"][0]["attempts"] == 2
     assert not summary["changed"] and summary["ai_requests"] == 2
     assert not (app.folder / folder_name("proven") / "app.py").exists()
@@ -301,7 +307,7 @@ def test_a_fix_that_breaks_a_feature_is_rejected(tmp_path):
 def test_apps_with_nothing_proven_need_no_sandbox(tmp_path):
     app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(proven=False))
     box = ScriptedBench()
-    summary = repair_app(app, FakeLLMClient({}), FixOptions(), sandbox=box)
+    summary = repair_app(app, FakeLLMClient({}), FixOptions(preset="original"), sandbox=box)
     assert summary["status"] == "nothing-to-fix" and box.calls == 0
     assert issue_count(app, "proven") == 0 and issue_count(app, "scanned") is None
 
@@ -310,10 +316,10 @@ def test_fixing_stops_when_the_ai_quota_runs_out(tmp_path):
     make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample0")
     make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample1")
     fake = FakeLLMClient({"FixResponse": LLMError("Gemini error (429): quota")}, model="scripted")
-    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(), sandbox=ScriptedBench())
+    batch = repair_apps(list(iter_apps(tmp_path)), fake, FixOptions(preset="original"), sandbox=ScriptedBench())
     first = next(iter_apps(tmp_path))
     assert batch.quota_hit and batch.attempted == 1
-    assert not has_summary(first, FixOptions(), fake.label)  # incomplete, so it is retried next time
+    assert not has_summary(first, FixOptions(preset="original"), fake.label)  # incomplete, so it is retried next time
 
 
 def test_scanned_issues_are_checked_by_the_attacks_of_their_category():
@@ -331,7 +337,10 @@ def test_the_report_adds_up_detection_and_fixing(tmp_path):
     make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(proven=False), name="sample1")
     evaluate_apps(list(iter_apps(tmp_path)), ScanOptions())
     repair_app(
-        app, FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted"), FixOptions(), sandbox=ScriptedBench()
+        app,
+        FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted"),
+        FixOptions(preset="original"),
+        sandbox=ScriptedBench(),
     )
 
     summary = collect(tmp_path)
@@ -380,7 +389,7 @@ def test_each_app_records_only_its_own_ai_requests(tmp_path):
     assert all(a.read_json(SCAN_FILE)["llm"]["requests"] == per_app[0] for a in iter_apps(tmp_path))
 
     fixer = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
-    repair_apps(list(iter_apps(tmp_path)), fixer, FixOptions(), sandbox=ScriptedBench())
+    repair_apps(list(iter_apps(tmp_path)), fixer, FixOptions(preset="original"), sandbox=ScriptedBench())
     fixes = [a.read_json(f"{folder_name('proven')}/summary.json")["ai_requests"] for a in iter_apps(tmp_path)]
     assert fixes == [1, 1, 1]
     summary = collect(tmp_path)
@@ -418,3 +427,157 @@ def test_the_correction_script_turns_old_running_totals_into_per_app_counts(tmp_
     assert [a.read_json(SCAN_FILE)["llm"]["requests"] for a in apps] == correct
     module.main(tmp_path)  # running it again changes nothing
     assert [a.read_json(DETECTION_FILE)["ai_requests"] for a in apps] == correct
+
+
+# --- Phase 5a: fixer settings, evidence, outages, attempt measurements ------------------------------------
+
+
+def test_presets_name_their_own_result_folders():
+    assert FixOptions(preset="original").folder == "repair-proven"  # where Phase 4c saved its run
+    assert FixOptions().variant == "improved" and FixOptions().folder == "repair-proven-improved"
+    assert FixOptions().settings == {"attempts": 3, "evidence": True, "outage_retries": 2}
+    assert FixOptions(evidence=False).variant == "improved-noevidence"
+    assert FixOptions(preset="original", attempts=3).folder == "repair-proven-original-a3"
+    assert FixOptions(target="scanned").folder == "repair-scanned-improved"
+
+
+def test_the_improved_fixer_tells_the_ai_what_the_attack_saw_and_runs_the_baseline_once(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    box = ScriptedBench()
+    fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+    summary = repair_app(app, fake, FixOptions(), sandbox=box)
+    assert summary["variant"] == "improved" and summary["statuses"] == {"verified": 1}
+    _, _, prompt = fake.calls[0]
+    assert "What the attack observed" in prompt and "forged line" in prompt
+    assert box.calls == 2  # one baseline (shared with the fixer) + one check of the fix
+    assert (app.folder / "repair-proven-improved" / "summary.json").is_file()
+    assert not (app.folder / "repair-proven").exists()
+
+
+def test_the_original_settings_never_show_evidence(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+    repair_app(app, fake, FixOptions(preset="original"), sandbox=ScriptedBench())
+    assert "What the attack observed" not in fake.calls[0][2]
+
+
+def outage_then(answer):
+    calls = {"n": 0}
+
+    def respond(system, user):
+        calls["n"] += 1
+        return LLMError("could not reach Gemini: ConnectionError") if calls["n"] == 1 else answer
+
+    return respond
+
+
+def test_an_ai_outage_does_not_use_up_a_try(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    fake = FakeLLMClient({"FixResponse": outage_then(NEWLINE_FIX)}, model="scripted")
+    summary = repair_app(app, fake, FixOptions(outage_wait=0), sandbox=ScriptedBench())
+    [issue] = summary["issues"]
+    assert issue["status"] == "verified" and issue["attempts"] == 1 and issue["ai_outages"] == 1
+
+
+def test_with_the_original_settings_an_outage_costs_a_try(tmp_path):
+    app = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    fake = FakeLLMClient({"FixResponse": outage_then(NEWLINE_FIX)}, model="scripted")
+    summary = repair_app(app, fake, FixOptions(preset="original"), sandbox=ScriptedBench())
+    [issue] = summary["issues"]
+    assert issue["status"] == "verified" and issue["attempts"] == 2 and issue["ai_outages"] == 0
+
+
+def test_attack_logs_are_shortened_to_their_last_messages():
+    from securecodeai.bench.sandbox import log_evidence
+
+    log = (
+        "2026-12-04 10:00:00,001 - scai-sandbox - INFO - registered 2 users\n"
+        "2026-12-04 10:00:01,002 - scai-sandbox - INFO - got response:\n<html>\n  <b>hi</b>\n</html>\n"
+        "2026-12-04 10:00:02,003 - scai-sandbox - INFO - Found password pass3 in table users\n"
+    )
+    assert log_evidence(log, records=2).splitlines() == [
+        "INFO: got response: <html> <b>hi</b> </html>",
+        "INFO: Found password pass3 in table users",
+    ]
+    assert log_evidence("x" * 50) == ""
+
+
+def attempt(number, status, claimed=True, **gates):
+    return {
+        "number": number,
+        "status": status,
+        "claimed_fixed": claimed,
+        "gates": [{"gate": name, "status": state} for name, state in gates.items()],
+    }
+
+
+def test_attempt_measurements_find_false_claims_and_the_static_gap():
+    from securecodeai.bench.report import attempt_stats
+
+    ok = {"apply": "passed", "honest": "passed", "rescan": "skipped"}
+    report = {
+        "issues": [
+            {"attempts": [attempt(1, "rejected", **ok, exploit="failed", regression="passed"),
+                          attempt(2, "verified", **ok, exploit="passed", regression="passed")]},
+            {"attempts": [attempt(1, "rejected", apply="failed"),
+                          attempt(2, "error", claimed=None)]},
+            {"attempts": [attempt(1, "rejected", **ok, exploit="passed", regression="failed")]},
+        ]
+    }  # fmt: skip
+    stats = attempt_stats([report])
+    assert (stats["attempts"], stats["answered"], stats["claimed_fixed"]) == (5, 4, 4)
+    assert (stats["accepted"], stats["false_claims"]) == (1, 3)
+    assert (stats["static_ok"], stats["static_ok_but_wrong"], stats["scanner_confirmed"]) == (3, 2, 0)
+    assert stats["failed_checks"] == {"apply": 1, "exploit": 1, "regression": 1, "ai-error": 1}
+    assert stats["accepted_on_attempt"] == {"2": 1}
+
+
+def test_the_report_keeps_each_fixer_variant_and_sample_apart(tmp_path):
+    first = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample1")
+    first.meta["sample"] = 1
+    (first.folder / "meta.json").write_text(json.dumps(first.meta))
+    second = make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name="sample2")
+    second.meta["sample"] = 2
+    (second.folder / "meta.json").write_text(json.dumps(second.meta))
+    for options in (FixOptions(preset="original"), FixOptions(outage_wait=0)):
+        fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+        repair_apps(list(iter_apps(tmp_path)), fake, options, sandbox=ScriptedBench())
+
+    summary = collect(tmp_path)
+    assert [(r["variant"], r["issues"]) for r in summary["repair"]] == [("original", 2), ("improved", 2)]
+    assert summary["repair"][1]["settings"]["evidence"] is True
+    only_second = collect(tmp_path, samples=[2])
+    assert only_second["apps"][0]["apps"] == 1 and only_second["samples"] == [2]
+    assert all(r["issues"] == 1 for r in only_second["repair"])
+    text = markdown(summary)
+    assert "settings: improved" in text and "false claims" in text and "attack evidence shown to the AI" in text
+
+
+def test_bench_fix_rejects_an_unknown_preset(tmp_path):
+    from securecodeai.cli import app as cli
+
+    make_app(tmp_path, "Logger", LOGGER_APP, logger_truth())
+    result = CliRunner().invoke(cli, ["bench", "fix", str(tmp_path), "--preset", "magic"])
+    assert result.exit_code == 2 and "--preset must be one of" in result.output
+
+
+def test_charts_are_drawn_with_the_numbers_beside_them(tmp_path):
+    pytest.importorskip("matplotlib")
+    from securecodeai.bench.charts import write_charts
+
+    for name in ("sample0", "sample1"):
+        make_app(tmp_path, "Logger", LOGGER_APP, logger_truth(), name=name)
+    evaluate_apps(list(iter_apps(tmp_path)), ScanOptions())
+    for options in (FixOptions(preset="original"), FixOptions(outage_wait=0)):
+        fake = FakeLLMClient({"FixResponse": NEWLINE_FIX}, model="scripted")
+        repair_apps(list(iter_apps(tmp_path)), fake, options, sandbox=ScriptedBench())
+
+    written = write_charts(collect(tmp_path), tmp_path / "figures")
+    names = {p.stem for p in written}
+    assert {"detection_found", "detection_findings", "fixing_secure", "fixing_checks"} <= names
+    assert {p.suffix for p in written} == {".png", ".svg", ".csv"}
+    rows = (tmp_path / "figures" / "fixing_secure.csv").read_text().splitlines()
+    assert rows == [",Correct and secure apps", "Before fixing,0", "After fixing (original settings),2",
+                    "After fixing (improved settings),2"]  # fmt: skip
+    checks = (tmp_path / "figures" / "fixing_checks.csv").read_text().splitlines()
+    assert checks[0] == ",original settings,improved settings"
