@@ -153,3 +153,59 @@ def test_bench_inject_refuses_bad_styles_and_folders_inside_the_benchmark(tmp_pa
     ok = CliRunner().invoke(cli, ["bench", "inject", str(root), "--out", str(tmp_path / "inj")])
     assert ok.exit_code == 0, ok.output
     assert len(list(iter_apps(tmp_path / "inj"))) == 3  # one app, three styles (with the neutral control)
+
+
+# --- Phase 5d: confidence model ---------------------------------------------------------------------------
+
+
+def labelled_app(root: Path, scenario: str, sample: int, real: bool, ai_sure: float):
+    """One app with one finding, whose signals lean the way the label goes (with noise from ai_sure)."""
+    app = app_at(root, scenario, sample=sample)
+    signals = {
+        "n_static_tools": 0 if real else 1,
+        "llm_detected": real,
+        "llm_detect_confidence": ai_sure if real else None,
+        "triage_verdict": "true_positive" if real else "false_positive",
+        "triage_confidence": ai_sure,
+        "rule_confidence": None if real else "MEDIUM",
+        "severity": "high",
+    }
+    group = {"cwe": "CWE-79" if real else "CWE-89", "evidence": "moderate" if real else "disputed", "signals": signals}
+    app.write_json("scan.json", {"groups": [group]})
+    finding = {"cwe": group["cwe"], "verdict": "true" if real else "false", "counted": True}
+    app.write_json("detection.json", {"mode": "scanners+ai", "complete": True, "findings": [finding],
+                                      "proven_attacks": []})  # fmt: skip
+    return app
+
+
+def test_the_confidence_model_is_scored_on_apps_it_never_saw(tmp_path):
+    from securecodeai.bench.confidence import collect_examples, evaluate, markdown
+
+    root = tmp_path / "benchmark"
+    for i in range(8):
+        labelled_app(root, f"S{i}", 1, real=i % 2 == 0, ai_sure=0.7 + 0.03 * i)
+    examples = collect_examples([root])
+    assert len(examples) == 8 and sum(e.label for e in examples) == 4
+    result = evaluate(examples)
+    methods = result["methods"]
+    assert methods["Base rate"]["auc"] == 0.5
+    assert methods["Learned model (cross-validated)"]["auc"] > 0.8  # the signals separate the labels
+    assert methods["Learned model (cross-validated)"]["brier"] < methods["Base rate"]["brier"]
+    assert set(result["weights"]) == {"scanners", "ai_found", "ai_confidence", "triage", "rule_confidence", "severity"}
+    assert "Brier" in markdown(result)
+
+
+def test_the_confidence_model_skips_injected_copies_and_needs_both_labels(tmp_path):
+    from securecodeai.bench.confidence import collect_examples, evaluate
+
+    root = tmp_path / "benchmark"
+    for i in range(3):
+        labelled_app(root, f"S{i}", 1, real=True, ai_sure=0.9)
+    assert "error" in evaluate(collect_examples([root]))
+    out = tmp_path / "injected"
+    inject(list(iter_apps(root)), root, out, "neutral")
+    for app in iter_apps(out):
+        source = (app.folder / app.meta["injection"]["source"]).resolve()
+        for name in ("scan.json", "detection.json"):
+            (app.folder / name).write_text((source / name).read_text())
+    assert len(collect_examples([root, out])) == 3  # the copies add nothing

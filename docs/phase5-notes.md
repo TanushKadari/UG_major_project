@@ -166,3 +166,25 @@ securecodeai bench scan --llm benchmark-injected
 securecodeai bench report benchmark-injected
 securecodeai bench charts benchmark-injected
 ```
+
+## 7. 5d: a confidence score for findings
+
+`securecodeai bench confidence` learns, from the findings BaxBench's attacks labelled
+(confirmed or likely false alarm, medium severity and up, copies from `bench inject`
+left out), how likely a finding is to be real. Features are the `signals` each finding
+already carries: how many scanners reported it, whether the AI reviewer did and how sure it
+said it was, the AI triage's verdict and confidence, the rule's confidence, the severity.
+The model is a small L2-regularised logistic regression (plain numpy).
+
+It is tested **leave-one-app-out**: each app's findings are scored by a model trained on
+the other apps only. It is compared with the base rate, the Phase 2 evidence level, the
+AI's own stated confidence, and the AI's confidence *calibrated* (Platt scaling, also
+leave-one-app-out). Measures: Brier score (lower is better) and AUC (0.5 = chance), plus a
+reliability table (findings scored around 70%: were about 70% real?). Results go to
+`results/confidence.md`, `.json` and the figure `confidence`.
+
+First result, 41 labelled findings from samples 1 and 2: the AI's own confidence ranks
+findings well (AUC 0.94) but is overconfident (it said about 94% for findings that were
+real 68% of the time; Brier 0.164). Calibrating it gives the best Brier (0.124) with AUC
+0.88; the full learned model is calibrated (Brier 0.136) but ranks less finely (AUC 0.71).
+With 41 examples this shows the method, not a final number.

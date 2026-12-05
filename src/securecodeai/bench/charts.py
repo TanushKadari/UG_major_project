@@ -429,6 +429,28 @@ def comparison_figures(summary: dict) -> list[BarFigure]:
     return figures
 
 
+def confidence_figure(result: dict) -> BarFigure | None:
+    methods = result.get("methods")
+    if not methods:
+        return None
+    names = list(methods)
+    return BarFigure(
+        name="confidence",
+        title="How well each score predicts which findings are real",
+        subtitle=f"{result['examples']} findings labelled by BaxBench's attacks; scored on apps the model never saw",
+        labels=names,
+        series=[Series("Brier score (lower is better)", [methods[n]["brier"] for n in names])],
+        tip_labels=[
+            f"Brier {methods[n]['brier']:.3f}"
+            + (f", AUC {methods[n]['auc']:.2f}" if methods[n]["auc"] is not None else "")
+            for n in names
+        ],
+        xmax=0.3,
+        xlabel="Brier score: mean squared gap between score and outcome",
+        notes=["AUC: how often a real finding scores above a false alarm (0.5 = chance, 1 = always)."],
+    )
+
+
 def all_figures(summary: dict) -> list[BarFigure]:
     figures: list[BarFigure] = comparison_figures(summary)
     detections = summary.get("detection") or []

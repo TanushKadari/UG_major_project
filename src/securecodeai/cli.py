@@ -940,6 +940,35 @@ def bench_inject(
     console.print(f"Then: securecodeai bench report {out}")
 
 
+@bench_app.command("confidence")
+def bench_confidence(
+    roots: list[Path] = typer.Argument(None, help="Benchmark folders to learn from (default: benchmark)."),
+    out: Path | None = typer.Option(None, "--out", "-o", help="Folder for the results (default: benchmark/results)."),
+) -> None:
+    """Learn a confidence score for findings from the attack-labelled ones, and test it (no AI needed)."""
+    from rich.markdown import Markdown
+
+    from securecodeai.bench.confidence import markdown, write
+
+    roots = roots or [Path("benchmark")]
+    missing = [r for r in roots if not r.is_dir()]
+    if missing:
+        console.print(f"[red]Not a folder: {', '.join(map(str, missing))}[/red]")
+        raise typer.Exit(2)
+    folder = out or roots[0] / "results"
+    result = write(roots, folder)
+    console.print(Markdown(markdown(result)))
+    try:
+        from securecodeai.bench.charts import confidence_figure, save
+
+        figure = confidence_figure(result)
+        if figure:
+            save(figure, folder / "figures")
+    except RuntimeError:
+        pass  # no matplotlib: the tables are still saved
+    console.print(f"[dim]Saved {folder / 'confidence.md'} and {folder / 'confidence.json'}[/dim]")
+
+
 @bench_app.command("charts")
 def bench_charts(
     root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
@@ -966,6 +995,41 @@ def bench_charts(
     console.print(f"Saved {len(figures)} figures in {folder}/ (each as .png, .svg and .csv):")
     for name in figures:
         console.print(f"  {name}")
+
+
+@app.command()
+def serve(
+    root: Path = typer.Option(Path("benchmark"), "--root", help="The benchmark folder the page explores."),
+    port: int = typer.Option(8765, "--port", min=1024, max=65535, help="Port on this computer."),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the page in your browser."),
+) -> None:
+    """Start the demo page on this computer (http://localhost:8765). Stop it with Ctrl+C."""
+    import webbrowser
+
+    from securecodeai.web.server import make_server
+
+    if not root.is_dir():
+        console.print(f"[yellow]No benchmark folder at {root}; the page still works for scanning pasted code.[/yellow]")
+        root.mkdir(parents=True, exist_ok=True)
+    try:
+        server = make_server(root, "127.0.0.1", port)
+    except OSError as exc:
+        console.print(f"[red]Port {port} is busy ({exc}).[/red] Try: securecodeai serve --port {port + 1}")
+        raise typer.Exit(2) from None
+    url = f"http://localhost:{port}"
+    console.print(f"SecureCodeAI demo running at [bold]{url}[/bold] (only reachable from this computer).")
+    console.print("[dim]Open that address in your browser. Press Ctrl+C here to stop.[/dim]")
+    if open_browser:
+        import contextlib
+
+        with contextlib.suppress(Exception):  # no browser here (e.g. plain WSL): the address still works
+            webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        console.print("Stopped.")
+    finally:
+        server.server_close()
 
 
 @app.command()

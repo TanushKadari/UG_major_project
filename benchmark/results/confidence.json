@@ -1,0 +1,120 @@
+{
+  "examples": 41,
+  "real": 17,
+  "false_alarms": 24,
+  "apps": 36,
+  "features": [
+    "scanners",
+    "ai_found",
+    "ai_confidence",
+    "triage",
+    "rule_confidence",
+    "severity"
+  ],
+  "weights": {
+    "scanners": -0.411,
+    "ai_found": 0.433,
+    "ai_confidence": 0.789,
+    "triage": 0.431,
+    "rule_confidence": -0.431,
+    "severity": 0.57
+  },
+  "methods": {
+    "Learned model (cross-validated)": {
+      "brier": 0.136,
+      "auc": 0.708,
+      "reliability": [
+        {
+          "range": "0.0\u20130.2",
+          "findings": 16,
+          "average_score": 0.014,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.4\u20130.6",
+          "findings": 1,
+          "average_score": 0.507,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.6\u20130.8",
+          "findings": 24,
+          "average_score": 0.693,
+          "share_real": 0.708
+        }
+      ]
+    },
+    "AI's confidence, calibrated (cross-validated)": {
+      "brier": 0.124,
+      "auc": 0.882,
+      "reliability": [
+        {
+          "range": "0.0\u20130.2",
+          "findings": 16,
+          "average_score": 0.037,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.4\u20130.6",
+          "findings": 5,
+          "average_score": 0.578,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.6\u20130.8",
+          "findings": 20,
+          "average_score": 0.674,
+          "share_real": 0.85
+        }
+      ]
+    },
+    "AI's own confidence": {
+      "brier": 0.164,
+      "auc": 0.941,
+      "reliability": [
+        {
+          "range": "0.0\u20130.2",
+          "findings": 16,
+          "average_score": 0.016,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.8\u20131.0",
+          "findings": 25,
+          "average_score": 0.94,
+          "share_real": 0.68
+        }
+      ]
+    },
+    "Evidence level (Phase 2)": {
+      "brier": 0.225,
+      "auc": 0.833,
+      "reliability": [
+        {
+          "range": "0.0\u20130.2",
+          "findings": 16,
+          "average_score": 0.1,
+          "share_real": 0.0
+        },
+        {
+          "range": "0.2\u20130.4",
+          "findings": 25,
+          "average_score": 0.3,
+          "share_real": 0.68
+        }
+      ]
+    },
+    "Base rate": {
+      "brier": 0.243,
+      "auc": 0.5,
+      "reliability": [
+        {
+          "range": "0.4\u20130.6",
+          "findings": 41,
+          "average_score": 0.415,
+          "share_real": 0.415
+        }
+      ]
+    }
+  }
+}
