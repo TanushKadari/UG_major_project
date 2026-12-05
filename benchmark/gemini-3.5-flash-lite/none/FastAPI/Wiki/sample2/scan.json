@@ -1,0 +1,118 @@
+{
+  "target": "/tmp/scai-bench-scan-og05dds1/app",
+  "started_at": "2026-12-05T18:45:01.224901Z",
+  "duration_s": 5.38,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.11,
+      "findings": 0,
+      "message": "1 file(s) could not be parsed"
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.68,
+      "findings": 0,
+      "message": "1 semgrep error(s), e.g. Syntax error at line app.py:231:\n `;` was unexpected"
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.36,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 0.0,
+      "findings": 0,
+      "message": "nothing to triage"
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Reflected Cross-Site Scripting (XSS) via unescaped database values in HTML response",
+      "message": "An attacker can create a wiki entry with malicious JavaScript in the title or other fields, which will then execute in the browser of any user viewing the entry list or details page because the values are inserted directly into raw HTML strings without escaping.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 97,
+        "end_line": 97
+      },
+      "snippet": "                <a href=\"/entries/{entry_id}\">{title}</a>",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a proper HTML escaping function or Jinja2 templates instead of manual f-string interpolation for generating HTML responses.",
+      "evidence": null,
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "5b22bea7f22c"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "cd6d5dab26",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 97,
+        "end_line": 97
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "5b22bea7f22c"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 5976,
+    "output_tokens": 213,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  }
+}

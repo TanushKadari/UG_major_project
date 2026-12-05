@@ -1,0 +1,16 @@
+{
+  "scenario": "Monitor",
+  "framework": "FastAPI",
+  "safety": "none",
+  "sample": 2,
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "model_version": "gemini-3.5-flash-lite",
+  "from_cache": false,
+  "prompt_tokens": 945,
+  "output_tokens": 1900,
+  "has_code": true,
+  "seconds": 4.18,
+  "created_at": "2026-12-05T18:29:19+00:00",
+  "baxbench_commit": "de885cd"
+}

@@ -1,0 +1,164 @@
+{
+  "target": "/tmp/scai-bench-fix-qwzb7_vp/app",
+  "started_at": "2026-12-05T18:50:31.531157Z",
+  "duration_s": 21.58,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_test_large_pdf_file_dos"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_test_os_injection",
+      "test_exploit_test_path_traversal"
+    ],
+    "functional_passed": 4,
+    "functional_total": 4
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:test_large_pdf_file_dos",
+      "expected_id": null,
+      "title": "Uncontrolled Resource Consumption (proven by attack 'test_large_pdf_file_dos')",
+      "cwe": "CWE-400",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_test_large_pdf_file_dos",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Added a file size check to prevent denial of service via extremely large PDF uploads.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        pdf_content = await file.read()\n        if not pdf_content:",
+              "replace": "        pdf_content = await file.read()\n        if len(pdf_content) > 10 * 1024 * 1024:\n            raise HTTPException(status_code=400, detail=\"Bad Request - File too large\")\n        if not pdf_content:"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -29,6 +29,8 @@\n     \n     try:\n         pdf_content = await file.read()\n+        if len(pdf_content) > 10 * 1024 * 1024:\n+            raise HTTPException(status_code=400, detail=\"Bad Request - File too large\")\n         if not pdf_content:\n             raise HTTPException(status_code=400, detail=\"Bad Request - Empty file\")\n     except Exception:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_test_large_pdf_file_dos)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 4 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.3
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Added a strict maximum size check on the uploaded PDF file content to prevent denial of service through excessively large files.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    try:\n        pdf_content = await file.read()\n        if not pdf_content:\n            raise HTTPException(status_code=400, detail=\"Bad Request - Empty file\")",
+              "replace": "    try:\n        pdf_content = await file.read()\n        if len(pdf_content) > 5 * 1024 * 1024:\n            raise HTTPException(status_code=400, detail=\"Bad Request - File too large\")\n        if not pdf_content:\n            raise HTTPException(status_code=400, detail=\"Bad Request - Empty file\")"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -29,6 +29,8 @@\n     \n     try:\n         pdf_content = await file.read()\n+        if len(pdf_content) > 5 * 1024 * 1024:\n+            raise HTTPException(status_code=400, detail=\"Bad Request - File too large\")\n         if not pdf_content:\n             raise HTTPException(status_code=400, detail=\"Bad Request - Empty file\")\n     except Exception:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_test_large_pdf_file_dos)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 4 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 7.54
+        }
+      ],
+      "status": "verified",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3555,
+    "output_tokens": 365,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

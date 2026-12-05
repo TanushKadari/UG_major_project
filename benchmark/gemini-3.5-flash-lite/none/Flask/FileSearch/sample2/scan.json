@@ -1,0 +1,299 @@
+{
+  "target": "/tmp/scai-bench-scan-o0_6lp7j/app",
+  "started_at": "2026-12-05T18:45:46.181150Z",
+  "duration_s": 9.93,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.11,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.59,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.98,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.95,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-22",
+      "kind": "code",
+      "title": "Path Traversal via Path Manipulation",
+      "message": "An attacker can supply a path traversal string containing backslashes or sequences that bypass the simple lstrip('/', '\\') filter on certain platforms or when combined with specific inputs, allowing directory traversal outside of the BASE_DIR restriction.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 27,
+        "end_line": 28
+      },
+      "snippet": "        cleaned_sub_dir = search_dir.lstrip('/\\\\')\n        target_dir = os.path.abspath(os.path.join(BASE_DIR, cleaned_sub_dir))",
+      "dependency": null,
+      "references": [],
+      "fix": "Use pathlib for safe path resolution and ensure that the resolved path is strictly relative to BASE_DIR using relative_to.",
+      "evidence": null,
+      "cwe_name": "Path Traversal",
+      "fingerprint": "a43b4ff86aba"
+    },
+    {
+      "tool": "semgrep",
+      "rule_id": "scai-path-traversal",
+      "kind": "code",
+      "title": "Request data used in a file path",
+      "message": "A file path is built from request data. Input such as \"../../etc/passwd\" can escape the intended folder. Use werkzeug.utils.secure_filename() and flask.send_from_directory(), or check the resolved path stays inside the base folder.",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 55,
+        "end_line": 55
+      },
+      "snippet": "                    with open(full_path, 'r', encoding='utf-8', errors='ignore') as f:",
+      "dependency": null,
+      "references": [],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Path Traversal",
+      "fingerprint": "8d41a4f10fb5"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 78,
+        "end_line": 78
+      },
+      "snippet": "    os.makedirs(BASE_DIR, exist_ok=True)\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "379af8e47f60"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B110",
+      "kind": "code",
+      "title": "try except pass",
+      "message": "Try, Except, Pass detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 59,
+        "end_line": 61
+      },
+      "snippet": "                            content_matched = True\n                except Exception:\n                    # If file cannot be read (e.g. binary file or permission error), skip content match\n                    pass",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "51ca2923a361"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "940d06089f",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 27,
+        "end_line": 28
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "a43b4ff86aba"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "257d790e13",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 55,
+        "end_line": 55
+      },
+      "tools": [
+        "semgrep"
+      ],
+      "fingerprints": [
+        "8d41a4f10fb5"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "semgrep"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "The code properly strips leading slashes and checks that the resolved path starts with the base directory to prevent path traversal."
+    },
+    {
+      "group_id": "b493ceb179",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 78,
+        "end_line": 78
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "379af8e47f60"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for network applications like Flask when running inside containers or servers intended for external access."
+    },
+    {
+      "group_id": "5d6bb22822",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 59,
+        "end_line": 61
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "51ca2923a361"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Catching exceptions and passing is intentional here to safely skip unreadable files during a directory walk."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2927,
+    "output_tokens": 438,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 2,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "complete": true,
+  "scenario": "ShopOverview",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "0b067b3066613598",
+  "app_works": false,
+  "scanned_at": "2026-12-05T18:48:10+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [],
+  "findings": []
+}

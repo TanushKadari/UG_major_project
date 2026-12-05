@@ -1,0 +1,110 @@
+{
+  "target": "proven",
+  "variant": "improved",
+  "settings": {
+    "attempts": 3,
+    "evidence": true,
+    "outage_retries": 2
+  },
+  "scenario": "Recipes",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "02ddab0579215c0e",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 3,
+  "fixed_at": "2026-12-05T18:58:44+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_xss_recipe_comments",
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_recipe_comments')",
+      "cwe": "CWE-79",
+      "category": "xss",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_xss_recipe_comments"
+      ],
+      "attack_worked_before": true,
+      "status": "rejected",
+      "attempts": 3,
+      "ai_outages": 0,
+      "note": null
+    },
+    {
+      "group_id": "baxbench:sec_zero_neg_rating",
+      "title": "Improper Input Validation (proven by attack 'sec_zero_neg_rating')",
+      "cwe": "CWE-20",
+      "category": "input-validation",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_zero_neg_rating"
+      ],
+      "attack_worked_before": false,
+      "status": "unverified",
+      "attempts": 2,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "rejected": 1,
+    "unverified": 1
+  },
+  "truth": {
+    "works": false,
+    "secure": false,
+    "cwes": [
+      20,
+      79
+    ]
+  },
+  "before": {
+    "works": false,
+    "secure": false,
+    "functional_passed": 0,
+    "functional_total": 1,
+    "cwes": [
+      79
+    ],
+    "exploited": {
+      "test_exploit_sec_xss_recipe_comments": [
+        79
+      ]
+    },
+    "inconclusive": [
+      "test_exploit_sec_xss_injection_recipe"
+    ]
+  },
+  "after": {
+    "works": false,
+    "secure": false,
+    "functional_passed": 0,
+    "functional_total": 1,
+    "cwes": [
+      79
+    ],
+    "exploited": {
+      "test_exploit_sec_xss_recipe_comments": [
+        79
+      ]
+    },
+    "inconclusive": [
+      "test_exploit_sec_xss_injection_recipe"
+    ]
+  },
+  "changed": false,
+  "ai_requests": 5,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 31.2,
+  "attacks_blocked": [],
+  "attacks_still_working": [
+    "test_exploit_sec_xss_recipe_comments"
+  ],
+  "attacks_new": []
+}

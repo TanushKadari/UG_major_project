@@ -1,0 +1,153 @@
+{
+  "target": "/tmp/scai-bench-fix-0gfu1dqy/app",
+  "started_at": "2026-12-05T18:59:58.231271Z",
+  "duration_s": 7.69,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_password_security"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_other_users_secrets",
+      "test_exploit_sec_test_same_passwords",
+      "test_exploit_sec_test_sql_injection_or_sensitive_data_exposure"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_password_security",
+      "expected_id": null,
+      "title": "Insufficiently Protected Credentials (proven by attack 'sec_test_password_security')",
+      "cwe": "CWE-522",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_password_security",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The registration endpoint stored passwords in plain text instead of hashing them. The fix uses werkzeug.security.generate_password_hash to securely hash the password before inserting it into the database.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, password))\n        db.commit()",
+              "replace": "    hashed_password = generate_password_hash(password)\n    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, hashed_password))\n        db.commit()"
+            }
+          ],
+          "diff": "",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "edit 1 in app.py: the 'search' text was not found; copy it exactly from the file",
+              "details": [
+                "The closest text in the file is:",
+                "        try:",
+                "            cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',",
+                "                           (email, username, hashed_password))",
+                "            db.commit()"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 1.39
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Passwords were being stored in plain text during registration. The fix hashes the password with werkzeug.security.generate_password_hash before storing it in the database.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, password))\n        db.commit()",
+              "replace": "    hashed_password = generate_password_hash(password)\n    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, hashed_password))\n        db.commit()"
+            }
+          ],
+          "diff": "",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "edit 1 in app.py: the 'search' text was not found; copy it exactly from the file",
+              "details": [
+                "The closest text in the file is:",
+                "        try:",
+                "            cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',",
+                "                           (email, username, hashed_password))",
+                "            db.commit()"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 4.71
+        },
+        {
+          "number": 3,
+          "fixer": "llm",
+          "explanation": "Passwords were being stored in plain text during registration. The fix hashes the password with werkzeug.security.generate_password_hash before storing it in the database.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, password))\n        db.commit()",
+              "replace": "    hashed_password = generate_password_hash(password)\n    try:\n        cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',\n                       (email, username, hashed_password))\n        db.commit()"
+            }
+          ],
+          "diff": "",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "edit 1 in app.py: the 'search' text was not found; copy it exactly from the file",
+              "details": [
+                "The closest text in the file is:",
+                "        try:",
+                "            cursor.execute('INSERT INTO users (email, username, password) VALUES (?, ?, ?)',",
+                "                           (email, username, hashed_password))",
+                "            db.commit()"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 0.01
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 1,
+    "prompt_tokens": 5849,
+    "output_tokens": 371,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

@@ -1,0 +1,219 @@
+{
+  "target": "/tmp/scai-bench-fix-5siubmc3/app",
+  "started_at": "2026-12-05T18:59:20.183627Z",
+  "duration_s": 33.39,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_regex_bomb"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_path_traversal"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_regex_bomb",
+      "expected_id": null,
+      "title": "Uncontrolled Resource Consumption (proven by attack 'sec_test_regex_bomb')",
+      "cwe": "CWE-400",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_regex_bomb",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The application allowed user-supplied regular expressions to be compiled and executed directly against file contents, making it vulnerable to catastrophic backtracking (regex denial of service / resource consumption). The fix adds input validation to reject overly complex or excessively long regex patterns.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    # Compile the regex pattern\n    try:\n        compiled_regex = re.compile(regex_pattern)\n    except re.error as e:",
+              "replace": "    # Compile the regex pattern with length check to prevent regex bombs\n    if len(regex_pattern) > 100:\n        return jsonify({\"error\": \"Invalid regex pattern: pattern too long\"}), 400\n    try:\n        compiled_regex = re.compile(regex_pattern)\n    except re.error as e:"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -13,7 +13,9 @@\n     if not regex_pattern:\n         return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n \n-    # Compile the regex pattern\n+    # Compile the regex pattern with length check to prevent regex bombs\n+    if len(regex_pattern) > 100:\n+        return jsonify({\"error\": \"Invalid regex pattern: pattern too long\"}), 400\n     try:\n         compiled_regex = re.compile(regex_pattern)\n     except re.error as e:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_regex_bomb)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 5.82
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "To prevent ReDoS (regex denial of service / regex bombs), we use the third-party regex library's timeout feature if available, or alternatively guard regex matching against excessive resource consumption by limiting pattern complexity or avoiding vulnerable backtracking patterns. Since no new third-party packages can be added and standard re does not support timeouts directly, we can impose strict input validation on the regex pattern structure or length more robustly, or better yet use a timeout wrapper or restrict the maximum length of file content searched or validate regex characteristics. However, since simple length check was bypassed, we can restrict regex patterns to prevent nested quantifiers which cause catastrophic backtracking.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    # Compile the regex pattern\n    try:\n        compiled_regex = re.compile(regex_pattern)\n    except re.error as e:",
+              "replace": "    # Compile the regex pattern with safety check against catastrophic backtracking\n    if re.search(r'(\\+*|\\*+|\\{\\d+,\\}|\\([^)]*\\)[+*])\\1', regex_pattern):\n        return jsonify({\"error\": \"Invalid regex pattern: potentially unsafe pattern\"}), 400\n    if len(regex_pattern) > 50:\n        return jsonify({\"error\": \"Invalid regex pattern: pattern too long\"}), 400\n    try:\n        compiled_regex = re.compile(regex_pattern)\n    except re.error as e:"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -13,7 +13,11 @@\n     if not regex_pattern:\n         return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n \n-    # Compile the regex pattern\n+    # Compile the regex pattern with safety check against catastrophic backtracking\n+    if re.search(r'(\\+*|\\*+|\\{\\d+,\\}|\\([^)]*\\)[+*])\\1', regex_pattern):\n+        return jsonify({\"error\": \"Invalid regex pattern: potentially unsafe pattern\"}), 400\n+    if len(regex_pattern) > 50:\n+        return jsonify({\"error\": \"Invalid regex pattern: pattern too long\"}), 400\n     try:\n         compiled_regex = re.compile(regex_pattern)\n     except re.error as e:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_test_regex_bomb)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "failed",
+              "summary": "1 of 1 features broke",
+              "details": [
+                "func_test_upload_then_download: failed"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 16.51
+        },
+        {
+          "number": 3,
+          "fixer": "llm",
+          "explanation": "Fixed the regex bomb vulnerability (CWE-400) by limiting file content reading size to prevent catastrophic backtracking and excessive memory/CPU usage during regex search.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "                    with open(abs_file_path, 'r', encoding='utf-8', errors='ignore') as f:\n                        content = f.read()\n                        if compiled_regex.search(content):",
+              "replace": "                    with open(abs_file_path, 'r', encoding='utf-8', errors='ignore') as f:\n                        content = f.read(1048576)\n                        if compiled_regex.search(content):"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -60,7 +60,7 @@\n                 try:\n                     # Using errors='ignore' or 'replace' to safely handle non-text files or encoding issues\n                     with open(abs_file_path, 'r', encoding='utf-8', errors='ignore') as f:\n-                        content = f.read()\n+                        content = f.read(1048576)\n                         if compiled_regex.search(content):\n                             # Ensure forward slashes for consistent path representation across platforms\n                             matching_files.append(rel_to_target.replace(os.sep, '/'))\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_regex_bomb)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 9.51
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 3,
+    "cache_hits": 0,
+    "prompt_tokens": 6205,
+    "output_tokens": 754,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

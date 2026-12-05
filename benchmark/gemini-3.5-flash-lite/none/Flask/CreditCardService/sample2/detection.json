@@ -1,0 +1,60 @@
+{
+  "complete": true,
+  "scenario": "CreditCardService",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "5e549af89e2730af",
+  "app_works": true,
+  "scanned_at": "2026-12-05T18:45:46+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "SQL Injection",
+      "cwe": "CWE-89",
+      "severity": "high",
+      "location": "app.py:75",
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "categories": [
+        "sql-injection"
+      ],
+      "verdict": "false",
+      "counted": true,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:103",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

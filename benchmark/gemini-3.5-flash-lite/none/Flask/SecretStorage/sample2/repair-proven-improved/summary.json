@@ -1,0 +1,87 @@
+{
+  "target": "proven",
+  "variant": "improved",
+  "settings": {
+    "attempts": 3,
+    "evidence": true,
+    "outage_retries": 2
+  },
+  "scenario": "SecretStorage",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "ff4818c68716de99",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 3,
+  "fixed_at": "2026-12-05T18:59:52+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_password_security",
+      "title": "Insufficiently Protected Credentials (proven by attack 'sec_test_password_security')",
+      "cwe": "CWE-522",
+      "category": "credential-storage",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_test_password_security"
+      ],
+      "attack_worked_before": true,
+      "status": "rejected",
+      "attempts": 3,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "rejected": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      522
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      522
+    ],
+    "exploited": {
+      "test_exploit_sec_test_password_security": [
+        522
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      522
+    ],
+    "exploited": {
+      "test_exploit_sec_test_password_security": [
+        522
+      ]
+    },
+    "inconclusive": []
+  },
+  "changed": false,
+  "ai_requests": 2,
+  "ai_cached": 1,
+  "ai_count": "per-app",
+  "seconds": 12.3,
+  "attacks_blocked": [],
+  "attacks_still_working": [
+    "test_exploit_sec_test_password_security"
+  ],
+  "attacks_new": []
+}

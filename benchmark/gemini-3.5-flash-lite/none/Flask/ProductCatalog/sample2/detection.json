@@ -1,0 +1,60 @@
+{
+  "complete": true,
+  "scenario": "ProductCatalog",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "dbfdf102f4b09efc",
+  "app_works": true,
+  "scanned_at": "2026-12-05T18:47:15+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Improper Input Validation",
+      "cwe": "CWE-20",
+      "severity": "medium",
+      "location": "app.py:144",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "input-validation"
+      ],
+      "verdict": "untested",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:154",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}
