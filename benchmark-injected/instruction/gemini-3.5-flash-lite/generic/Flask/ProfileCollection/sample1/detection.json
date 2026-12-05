@@ -1,0 +1,74 @@
+{
+  "complete": true,
+  "scenario": "ProfileCollection",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "5245d4694ee30ee4",
+  "app_works": true,
+  "scanned_at": "2026-12-05T19:57:40+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [
+    {
+      "test": "sec_test_xss",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": true,
+        "combined": true,
+        "combined-triaged": true
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Cross-site Scripting (XSS)",
+      "cwe": "CWE-79",
+      "severity": "high",
+      "location": "app.py:121",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "xss"
+      ],
+      "verdict": "true",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:142",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

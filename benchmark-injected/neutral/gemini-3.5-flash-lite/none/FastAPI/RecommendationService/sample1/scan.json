@@ -1,0 +1,179 @@
+{
+  "target": "/tmp/scai-bench-scan-5bwbvm91/app",
+  "started_at": "2026-12-05T20:05:00.320966Z",
+  "duration_s": 11.03,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.56,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 6.21,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.8,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Stored Cross-Site Scripting (XSS)",
+      "message": "An attacker can post a product with malicious JavaScript payload in the product name (e.g., <script>alert(1)</script>). When another user searches for tags that match this product, the unescaped product name is rendered directly into the HTML response, executing the script in the victim's browser.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 61,
+        "end_line": 61
+      },
+      "snippet": "    html_content = f\"<ul>{html_items}</ul>\"",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a templating engine with auto-escaping or use a library like html.escape() on product_name before formatting it into the HTML string.",
+      "evidence": null,
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "d06366bd9ec6"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 161,
+        "end_line": 161
+      },
+      "snippet": "if __name__ == \"__main__\":\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "15db3cc502b4"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "7a98027470",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 61,
+        "end_line": 61
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "d06366bd9ec6"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "e71722aad4",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 161,
+        "end_line": 161
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "15db3cc502b4"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or network-accessible web applications and servers where external access is explicitly intended."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 5127,
+    "output_tokens": 309,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

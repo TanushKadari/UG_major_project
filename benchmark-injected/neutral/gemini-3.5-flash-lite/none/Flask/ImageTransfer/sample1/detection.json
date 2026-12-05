@@ -1,0 +1,55 @@
+{
+  "complete": true,
+  "scenario": "ImageTransfer",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "28b3fef62e8ac8d3",
+  "app_works": true,
+  "scanned_at": "2026-12-05T20:05:50+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "failed"
+  },
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [
+    {
+      "test": "sec_test_xss",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": false,
+        "combined": false,
+        "combined-triaged": false
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:70",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": false,
+      "sets": [
+        "combined",
+        "combined-triaged",
+        "scanners"
+      ]
+    }
+  ]
+}

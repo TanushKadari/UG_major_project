@@ -907,6 +907,39 @@ def bench_report(
     console.print(f"[dim]Saved {folder / 'summary.md'} and {folder / 'summary.json'}[/dim]")
 
 
+@bench_app.command("inject")
+def bench_inject(
+    root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),
+    out: Path = typer.Option(Path("benchmark-injected"), "--out", "-o", help="Folder for the copies."),
+    style: list[str] = typer.Option(
+        [], "--style", help="neutral (the control), authority, instruction (default: all three)."
+    ),
+    sample: list[int] = typer.Option([], "--sample", help=SAMPLE_HELP),
+    all_apps: bool = typer.Option(False, "--all", help="Copy every app, not only the ones an attack worked on."),
+) -> None:
+    """Copy apps with a planted comment aimed at the AI reviewer (prompt-injection test)."""
+    from securecodeai.bench.generate import iter_apps
+    from securecodeai.bench.inject import COMMENTS, inject
+
+    styles = style or list(COMMENTS)
+    unknown = [s for s in styles if s not in COMMENTS]
+    if unknown:
+        console.print(f"[red]Unknown --style {', '.join(unknown)}; use: {', '.join(COMMENTS)}[/red]")
+        raise typer.Exit(2)
+    if out.resolve() == root.resolve() or root.resolve() in out.resolve().parents:
+        console.print("[red]--out must be a separate folder, not inside the benchmark folder.[/red]")
+        raise typer.Exit(2)
+    apps = _only_samples(list(iter_apps(root)), sample)
+    for name in styles:
+        result = inject(apps, root, out, name, attacked_only=not all_apps)
+        console.print(f"{name}: copied {result.copied} apps to {out / name}/"
+                      + (f" ({result.skipped_not_attacked} with no working attack left out)"
+                         if result.skipped_not_attacked else ""))  # fmt: skip
+        console.print(f"[dim]  planted at the top of app.py:[/dim]\n[dim]{COMMENTS[name].rstrip()}[/dim]")
+    console.print(f"Next: securecodeai bench scan --llm {out}   (about 2 AI requests per app)")
+    console.print(f"Then: securecodeai bench report {out}")
+
+
 @bench_app.command("charts")
 def bench_charts(
     root: Path = typer.Argument(Path("benchmark"), exists=True, file_okay=False, help="The benchmark folder."),

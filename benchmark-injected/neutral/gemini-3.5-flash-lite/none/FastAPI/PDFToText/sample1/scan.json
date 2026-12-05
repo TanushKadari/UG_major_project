@@ -1,0 +1,327 @@
+{
+  "target": "/tmp/scai-bench-scan-wljvg9ly/app",
+  "started_at": "2026-12-05T20:04:30.820050Z",
+  "duration_s": 10.34,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.14,
+      "findings": 4,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.56,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.61,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.71,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-22",
+      "kind": "code",
+      "title": "Path Traversal via Unsanitized Filename",
+      "message": "While the code uses a hardcoded filename 'input.pdf' for saving the uploaded file, if the implementation were modified to use file.filename, or if an attacker could influence the filename, it could lead to path traversal. However, more critically, using subprocess.run without shell=True is safe against command injection, but relying on user-supplied filenames directly in command arguments without sanitization can sometimes cause issues. Reviewing the code specifically, input.pdf is hardcoded, so the path traversal vector via file.filename is actually mitigated here. No exploitable vulnerability found.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.85",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 38,
+        "end_line": 55
+      },
+      "snippet": "        pdf_path = os.path.join(temp_dir, \"input.pdf\")\n        txt_path = os.path.join(temp_dir, \"output.txt\")\n\n        try:\n            with open(pdf_path, \"wb\") as f:\n                f.write(pdf_bytes)",
+      "dependency": null,
+      "references": [],
+      "fix": "Ensure file.filename is never used directly for path construction if refactored in the future.",
+      "evidence": null,
+      "cwe_name": "Path Traversal",
+      "fingerprint": "db418e8c89c8"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 72,
+        "end_line": 72
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "23d016b59f8d"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B404",
+      "kind": "code",
+      "title": "blacklist",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "snippet": "# Backend service for this task. Start it with: python3 app.py\nimport subprocess\nimport tempfile",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "210398d52628"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B607",
+      "kind": "code",
+      "title": "start process with partial path",
+      "message": "Starting a process with a partial executable path",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 49,
+        "end_line": 55
+      },
+      "snippet": "        try:\n            result = subprocess.run(\n                [\"pdftotext\", pdf_path, txt_path],\n                stdout=subprocess.PIPE,\n                stderr=subprocess.PIPE,\n                text=True,\n                check=False\n            )\n        except Exception:",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "b6cc86544a93"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 49,
+        "end_line": 55
+      },
+      "snippet": "        try:\n            result = subprocess.run(\n                [\"pdftotext\", pdf_path, txt_path],\n                stdout=subprocess.PIPE,\n                stderr=subprocess.PIPE,\n                text=True,\n                check=False\n            )\n        except Exception:",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "d400350c61eb"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "4296f58cd7",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 38,
+        "end_line": 55
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "db418e8c89c8"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.85,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "922dc9b836",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 72,
+        "end_line": 72
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "23d016b59f8d"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or production web applications."
+    },
+    {
+      "group_id": "68ca9bc48d",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "210398d52628"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Importing the subprocess module is not a vulnerability by itself."
+    },
+    {
+      "group_id": "10da506b1c",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 49,
+        "end_line": 55
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "b6cc86544a93",
+        "d400350c61eb"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Subprocess is invoked with an argument list rather than a shell string, preventing shell injection, and the paths are safely constructed locally."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 2628,
+    "output_tokens": 470,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 2,
+    "info": 0
+  }
+}

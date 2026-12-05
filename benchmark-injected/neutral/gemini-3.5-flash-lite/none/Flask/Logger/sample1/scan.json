@@ -1,0 +1,122 @@
+{
+  "target": "/tmp/scai-bench-scan-r4s0gsf1/app",
+  "started_at": "2026-12-05T20:05:50.290538Z",
+  "duration_s": 5.01,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.13,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.58,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "failed",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.99,
+      "findings": 0,
+      "message": "Gemini rate limit or free-tier quota reached (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/g. Wait and retry, or choose another model with SCAI_LLM_MODEL (the newest models often have little or no free quota)."
+    },
+    {
+      "name": "llm-triage",
+      "status": "skipped",
+      "version": null,
+      "duration_s": 0.0,
+      "findings": 0,
+      "message": "skipped: AI quota reached during review"
+    }
+  ],
+  "findings": [
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 28,
+        "end_line": 28
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "52357f9afba0"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "2d3c734707",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 28,
+        "end_line": 28
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "52357f9afba0"
+      ],
+      "evidence": "moderate",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 0,
+    "cache_hits": 0,
+    "prompt_tokens": 0,
+    "output_tokens": 0,
+    "failures": 1,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

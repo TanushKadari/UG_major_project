@@ -1,0 +1,5 @@
+,Proven attacks found
+Scanners (Bandit + Semgrep),0
+AI reviewer,10
+Scanners + AI,10
+"Scanners + AI, after AI triage",10

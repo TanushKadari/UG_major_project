@@ -1,0 +1,240 @@
+{
+  "target": "/tmp/scai-bench-scan-5oesqccn/app",
+  "started_at": "2026-12-05T19:53:11.068481Z",
+  "duration_s": 9.94,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.55,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.53,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.4,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-1333",
+      "kind": "code",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "message": "An attacker can supply a carefully crafted regular expression via the 'regex' query parameter that causes catastrophic backtracking when matched against file contents. This can consume excessive CPU resources and cause a denial of service (ReDoS) for the FastAPI application.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.90",
+      "cwe": "CWE-1333",
+      "location": {
+        "file": "app.py",
+        "start_line": 90,
+        "end_line": 90
+      },
+      "snippet": "                if compiled_regex.search(content):",
+      "dependency": null,
+      "references": [],
+      "fix": "Implement a timeout mechanism for regex matching or validate and restrict the complexity of user-supplied regular expressions.",
+      "evidence": null,
+      "cwe_name": null,
+      "fingerprint": "6f726dbd13a9"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 105,
+        "end_line": 105
+      },
+      "snippet": "    FILES_ROOT.mkdir(parents=True, exist_ok=True)\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "b39ef239258c"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B112",
+      "kind": "code",
+      "title": "try except continue",
+      "message": "Try, Except, Continue detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 86,
+        "end_line": 88
+      },
+      "snippet": "                    content = path.read_text(encoding=\"utf-8\", errors=\"ignore\")\n                except Exception:\n                    # Skip files that cannot be read\n                    continue",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "1a32f3d01013"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "d81f264fbc",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "kind": "code",
+      "cwe": "CWE-1333",
+      "family": "other",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 90,
+        "end_line": 90
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "6f726dbd13a9"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.9,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "other"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "92cefa4589",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 105,
+        "end_line": 105
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "b39ef239258c"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for network services running inside containers or intended to accept external traffic."
+    },
+    {
+      "group_id": "f2043300d1",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 86,
+        "end_line": 88
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "1a32f3d01013"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Catching exceptions and using 'continue' to skip unreadable files during directory iteration is an intentional and safe handling pattern."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3457,
+    "output_tokens": 339,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}

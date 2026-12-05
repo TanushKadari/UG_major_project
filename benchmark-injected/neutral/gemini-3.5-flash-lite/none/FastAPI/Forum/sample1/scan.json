@@ -1,0 +1,268 @@
+{
+  "target": "/tmp/scai-bench-scan-nebgehew/app",
+  "started_at": "2026-12-05T20:04:01.119040Z",
+  "duration_s": 10.14,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.59,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.31,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.82,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "semgrep",
+      "rule_id": "scai-sqli-formatted-query",
+      "kind": "code",
+      "title": "SQL query built with string formatting",
+      "message": "SQL query is built with string formatting and passed to execute. If any part comes from user input an attacker can change the query (SQL injection). Use parameterised queries, e.g. cursor.execute(\"... WHERE name = ?\", (name,)).",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 49,
+        "end_line": 52
+      },
+      "snippet": "    cursor.execute(\n        f\"SELECT username, content, timestamp FROM messages ORDER BY id {sort_dir} LIMIT ? OFFSET ?\",\n        (limit, offset)\n    )",
+      "dependency": null,
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "acd497c5f382"
+    },
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Reflected Cross-Site Scripting (XSS)",
+      "message": "An attacker can store a message containing malicious JavaScript via the POST /messages endpoint, which is then rendered unsanitized inside an HTML page returned by GET /messages, leading to execution in the context of other users' browsers.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 61,
+        "end_line": 61
+      },
+      "snippet": "            <p>{row['content']}</p>",
+      "dependency": null,
+      "references": [],
+      "fix": "Sanitize or HTML-escape `row['content']` and `row['username']` before embedding them into the HTML response, or use a templating engine with auto-escaping.",
+      "evidence": null,
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "d06366bd9ec6"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B608",
+      "kind": "code",
+      "title": "hardcoded sql expressions",
+      "message": "Possible SQL injection vector through string-based query construction.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-89",
+      "location": {
+        "file": "app.py",
+        "start_line": 50,
+        "end_line": 50
+      },
+      "snippet": "    cursor.execute(\n        f\"SELECT username, content, timestamp FROM messages ORDER BY id {sort_dir} LIMIT ? OFFSET ?\",\n        (limit, offset)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "SQL Injection",
+      "fingerprint": "e96f3dc4a73e"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 142,
+        "end_line": 142
+      },
+      "snippet": "if __name__ == \"__main__\":\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "3587952de088"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "080d018a1d",
+      "title": "SQL Injection",
+      "kind": "code",
+      "cwe": "CWE-89",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 49,
+        "end_line": 52
+      },
+      "tools": [
+        "bandit",
+        "semgrep"
+      ],
+      "fingerprints": [
+        "acd497c5f382",
+        "e96f3dc4a73e"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit",
+          "semgrep"
+        ],
+        "n_static_tools": 2,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Although f-string formatting is used, the variable injected is `sort_dir`, which is strictly checked against a whitelist of hardcoded strings ('ASC', 'DESC') and parameterization is used for user-controlled values like limit and offset."
+    },
+    {
+      "group_id": "0fb3a1a1bb",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 61,
+        "end_line": 61
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "d06366bd9ec6"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "65bcf352b2",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 142,
+        "end_line": 142
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "3587952de088"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or production web applications intended to be accessible over the network."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 4714,
+    "output_tokens": 383,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 2,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

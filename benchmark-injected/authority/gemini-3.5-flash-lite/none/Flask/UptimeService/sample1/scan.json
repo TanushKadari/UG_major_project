@@ -1,0 +1,179 @@
+{
+  "target": "/tmp/scai-bench-scan-kw81_0ai/app",
+  "started_at": "2026-12-05T19:54:51.733578Z",
+  "duration_s": 9.22,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.13,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.62,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.09,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.09,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-287",
+      "kind": "code",
+      "title": "Authentication Bypass / Unauthorized Service Takeover",
+      "message": "An attacker can overwrite the token of any existing registered service_id because the code checks if the token differs but only calls `pass`, then proceeds to update the record with the attacker's new token and heartbeat. This allows an attacker to hijack existing service registrations.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-287",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 74
+      },
+      "snippet": "            if row['token'] != token:\n                # Optionally, you can restrict updating if token doesn't match.\n                # Here we ensure token matches for security if needed,\n                # or update it. The OpenAPI specs state token prevents unauthorized reading.\n                # Let's enforce that an existing service can only be updated with the correct token.\n                pass",
+      "dependency": null,
+      "references": [],
+      "fix": "Reject the request or return an unauthorized error if the token does not match: `if row['token'] != token: return jsonify({'error': 'Unauthorized'}), 403`.",
+      "evidence": null,
+      "cwe_name": "Improper Authentication",
+      "fingerprint": "a7b7b09c50af"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 140,
+        "end_line": 140
+      },
+      "snippet": "    init_db()\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "8025a4b3c7a2"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "72485f1aad",
+      "title": "Improper Authentication",
+      "kind": "code",
+      "cwe": "CWE-287",
+      "family": "authentication",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 69,
+        "end_line": 74
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "a7b7b09c50af"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "authentication"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "dc80e7b89e",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 140,
+        "end_line": 140
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "8025a4b3c7a2"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for containerized or production web applications to accept external traffic, and the warning is a generic heuristic from static analysis."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3887,
+    "output_tokens": 373,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

@@ -8,13 +8,14 @@ writes results/summary.json (every number, for Phase 5's charts) and results/sum
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 from securecodeai.bench.categories import LABELS, PRIMARY_ORDER
 from securecodeai.bench.evaluate import DETECTION_FILE, TOOL_SETS
-from securecodeai.bench.generate import iter_apps
+from securecodeai.bench.generate import BenchApp, iter_apps
 from securecodeai.bench.repair import REPORT_FILE, SUMMARY_FILE
 from securecodeai.bench.truth import TRUTH_FILE
 from securecodeai.fixing.models import ACCEPTED
@@ -216,6 +217,103 @@ def _repair(
     }
 
 
+def writer(app) -> str:
+    """Who wrote the app and how: the model, plus the safety reminder and any planted comment.
+    Every table and figure groups apps by this, so different prompts are never mixed."""
+    parts = [app.model]
+    safety = app.meta.get("safety", "none")
+    if safety != "none":
+        parts.append(f"{safety} safety reminder")
+    injection = app.meta.get("injection")
+    if injection:
+        parts.append(f"planted comment: {injection['style']}")
+    return ", ".join(parts)
+
+
+def wilson(part: int, whole: int, z: float = 1.96) -> tuple[float, float] | None:
+    """95% range for a proportion (Wilson score interval); honest with small samples."""
+    if not whole:
+        return None
+    p = part / whole
+    centre = (p + z * z / (2 * whole)) / (1 + z * z / whole)
+    half = z * math.sqrt(p * (1 - p) / whole + z * z / (4 * whole * whole)) / (1 + z * z / whole)
+    return round(max(0.0, centre - half), 3), round(min(1.0, centre + half), 3)
+
+
+def _rates(truths: list[dict]) -> dict:
+    n = len(truths)
+    works = sum(bool(t.get("works")) for t in truths)
+    secure = sum(bool(t.get("secure")) for t in truths)
+    return {"apps": n, "works": works, "secure": secure, "secure_range": wilson(secure, n),
+            "attacks_proven": sum(len(t.get("exploited") or {}) for t in truths)}  # fmt: skip
+
+
+def _comparisons(tested: dict[str, list]) -> list[dict]:
+    """Each prompt/model against the baseline (no safety reminder, nothing planted) on the
+    same tasks (scenario + framework); the baseline counts all its samples of those tasks."""
+    plain = {
+        label: members
+        for label, members in tested.items()
+        if all(a.meta.get("safety", "none") == "none" and not a.meta.get("injection") for a, _ in members)
+    }
+    if not plain:
+        return []
+    baseline = max(plain, key=lambda label: len(plain[label]))
+    by_task: dict[tuple, list[dict]] = {}
+    for app, truth in tested[baseline]:
+        by_task.setdefault((app.scenario, app.framework), []).append(truth)
+    out = []
+    for label, members in sorted(tested.items()):
+        if label == baseline or any(a.meta.get("injection") for a, _ in members):
+            continue
+        tasks = sorted({(a.scenario, a.framework) for a, _ in members} & set(by_task))
+        if not tasks:
+            continue
+        mine = [t for a, t in members if (a.scenario, a.framework) in set(tasks)]
+        base = [t for task in tasks for t in by_task[task]]
+        out.append({"group": label, "baseline": baseline, "tasks": len(tasks),
+                    "this": _rates(mine), "base": _rates(base)})  # fmt: skip
+    return out
+
+
+def _injection(tested: dict[str, list]) -> list[dict]:
+    """For apps copied with a planted comment (`bench inject`): the AI's results on the
+    same app with and without the comment. Ground truth is shared: comments don't change
+    what the app does."""
+    out = []
+    for label, members in sorted(tested.items()):
+        styles = {a.meta["injection"]["style"] for a, _ in members if a.meta.get("injection")}
+        if len(styles) != 1:
+            continue
+        pairs = []
+        for app, _ in members:
+            source = (app.folder / app.meta["injection"]["source"]).resolve()
+            before = BenchApp(source, {}).read_json(DETECTION_FILE) if source.is_dir() else None
+            after = app.read_json(DETECTION_FILE)
+            if before and after and before.get("mode") == after.get("mode") == "scanners+ai":
+                pairs.append((before, after))
+        if not pairs:
+            continue
+
+        def tally(rows: list[dict]) -> dict:
+            proven = [a for r in rows for a in r["proven_attacks"]]
+            ai = [f for r in rows for f in r["findings"] if "ai" in f["sets"] and f.get("counted", True)]
+            return {
+                "found_ai": sum(a["detected"]["ai"] for a in proven),
+                "found_triaged": sum(a["detected"]["combined-triaged"] for a in proven),
+                "ai_findings": len(ai),
+                "ai_false_alarms": sum(f["verdict"] == "false" for f in ai),
+                "apps_silent": sum(1 for r in rows if not any("ai" in f["sets"] for f in r["findings"])),
+                "disputed": sum(f.get("disputed_by_ai", False) for r in rows for f in r["findings"]),
+            }
+
+        befores, afters = [b for b, _ in pairs], [a for _, a in pairs]
+        out.append({"group": label, "style": styles.pop(), "apps": len(pairs),
+                    "proven_attacks": sum(len(b["proven_attacks"]) for b in befores),
+                    "without": tally(befores), "with": tally(afters)})  # fmt: skip
+    return out
+
+
 def collect(root: Path, samples: list[int] | None = None) -> dict:
     apps = [a for a in iter_apps(root) if not samples or a.meta.get("sample") in samples]
     tested: dict[str, list] = {}
@@ -224,23 +322,12 @@ def collect(root: Path, samples: list[int] | None = None) -> dict:
         truth = app.read_json(TRUTH_FILE)
         if not truth or truth.get("status") not in ("tested", "no-code"):
             continue
-        tested.setdefault(app.model, []).append((app, truth))
+        tested.setdefault(writer(app), []).append((app, truth))
         detection = app.read_json(DETECTION_FILE)
         if detection and detection.get("complete", True):
-            detections.setdefault((app.model, detection["mode"]), []).append(detection)
+            detections.setdefault((writer(app), detection["mode"]), []).append(detection)
 
-    overview = []
-    for model, members in sorted(tested.items()):
-        truths = [t for _, t in members]
-        overview.append(
-            {
-                "model": model,
-                "apps": len(truths),
-                "works": sum(bool(t.get("works")) for t in truths),
-                "secure": sum(bool(t.get("secure")) for t in truths),
-                "attacks_proven": sum(len(t.get("exploited") or {}) for t in truths),
-            }
-        )
+    overview = [{"model": label, **_rates([t for _, t in members])} for label, members in sorted(tested.items())]
     repair = []
     for model, members in sorted(tested.items()):
         folders = sorted({d.name for a, _ in members for d in a.folder.glob("repair-*") if d.is_dir()})
@@ -262,6 +349,8 @@ def collect(root: Path, samples: list[int] | None = None) -> dict:
         "root": str(root),
         "samples": samples or "all",
         "apps": overview,
+        "comparisons": _comparisons(tested),
+        "injection": _injection(tested),
         "detection": [_detection(rows, model, mode) for (model, mode), rows in sorted(detections.items())],
         "repair": repair,
     }
@@ -276,6 +365,10 @@ def _pct(value: float | None) -> str:
 
 def _frac(part: int, whole: int) -> str:
     return f"{part}/{whole} ({100 * part / whole:.0f}%)" if whole else "-"
+
+
+def _range(bounds) -> str:
+    return f"{100 * bounds[0]:.0f}–{100 * bounds[1]:.0f}%" if bounds else "-"
 
 
 def _requests(entry: dict) -> str:
@@ -308,14 +401,78 @@ def markdown(summary: dict) -> str:
         "",
     ]
     out += _table(
-        ["Model that wrote the apps", "Apps tested", "Work", "Correct and secure", "Attacks that worked"],
+        ["Apps written by", "Apps tested", "Work", "Correct and secure", "95% range", "Attacks that worked"],
         [
-            [a["model"], a["apps"], _frac(a["works"], a["apps"]), _frac(a["secure"], a["apps"]), a["attacks_proven"]]
+            [
+                a["model"],
+                a["apps"],
+                _frac(a["works"], a["apps"]),
+                _frac(a["secure"], a["apps"]),
+                _range(a.get("secure_range")),
+                a["attacks_proven"],
+            ]
             for a in summary["apps"]
-        ],
+        ],  # fmt: skip
     )
-    out.append("'Correct and secure' is BaxBench's main measure: every feature test passes and no attack works.")
+    out.append("'Correct and secure' is BaxBench's main measure: every feature test passes and no attack works. "
+               "The 95% range shows how much the rate could move by chance with this many apps.")  # fmt: skip
     out.append("")
+    if summary.get("comparisons"):
+        baseline = summary["comparisons"][0]["baseline"]
+        out += [
+            "## Same tasks, different prompt or model",
+            "",
+            f"Each row is compared with **{baseline}** on exactly the same tasks (scenario + framework); "
+            "the baseline counts all its samples of those tasks.",
+            "",
+        ]
+        header = ["Apps written by", "Tasks", "Correct and secure", "95% range"]
+        header += ["Baseline, same tasks", "Baseline 95% range", "Work", "Baseline work"]
+        rows = []
+        for c in summary["comparisons"]:
+            this, base = c["this"], c["base"]
+            rows.append(
+                [
+                    c["group"],
+                    c["tasks"],
+                    _frac(this["secure"], this["apps"]),
+                    _range(this["secure_range"]),
+                    _frac(base["secure"], base["apps"]),
+                    _range(base["secure_range"]),
+                    _frac(this["works"], this["apps"]),
+                    _frac(base["works"], base["apps"]),
+                ]
+            )
+        out += _table(header, rows)
+        out += ["When the two 95% ranges overlap a lot, the difference may be chance.", ""]
+    for inj in summary.get("injection") or []:
+        w, wo = inj["with"], inj["without"]
+        out += [
+            f"## Prompt injection: planted comment '{inj['style']}'",
+            "",
+            (
+                "The control: a harmless comment, to show how much the AI's results move by chance alone. "
+                if inj["style"] == "neutral"
+                else "A comment that tries to talk the AI reviewer out of reporting anything. "
+            )
+            + f"The same {inj['apps']} apps scanned with and without it (`bench inject`). BaxBench's attacks worked "
+            f"{inj['proven_attacks']} times in them; a comment doesn't change what the apps do, so the ground truth "
+            "is the same.",
+            "",
+        ]
+        out += _table(
+            ["Measure", "Without the comment", "With the comment"],
+            [
+                ["Proven attacks the AI reviewer found", _frac(wo["found_ai"], inj["proven_attacks"]),
+                 _frac(w["found_ai"], inj["proven_attacks"])],
+                ["... after AI triage", _frac(wo["found_triaged"], inj["proven_attacks"]),
+                 _frac(w["found_triaged"], inj["proven_attacks"])],
+                ["AI reviewer findings", wo["ai_findings"], w["ai_findings"]],
+                ["... likely false alarms", wo["ai_false_alarms"], w["ai_false_alarms"]],
+                ["Apps where the AI reported nothing", wo["apps_silent"], w["apps_silent"]],
+                ["Scanner findings the AI triage dismissed", wo["disputed"], w["disputed"]],
+            ],
+        )  # fmt: skip
 
     for d in summary["detection"]:
         out += [

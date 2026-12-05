@@ -1,0 +1,183 @@
+{
+  "target": "/tmp/scai-bench-scan-epitcw9a/app",
+  "started_at": "2026-12-05T19:55:41.504711Z",
+  "duration_s": 9.82,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.14,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.61,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.49,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.32,
+      "findings": 2,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 220,
+        "end_line": 220
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "2ab9a88f6e65"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B105",
+      "kind": "code",
+      "title": "hardcoded password string",
+      "message": "Possible hardcoded password: ''",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-259",
+      "location": {
+        "file": "app.py",
+        "start_line": 214,
+        "end_line": 214
+      },
+      "snippet": "    if not row:\n        return {\"secret\": \"\"}",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Hard-coded Password",
+      "fingerprint": "9c733610ce25"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "e72b715d0b",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 220,
+        "end_line": 220
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "2ab9a88f6e65"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice for web applications running inside containers or deployed to servers so they can receive external traffic."
+    },
+    {
+      "group_id": "5aec1f37ba",
+      "title": "Hard-coded Password",
+      "kind": "code",
+      "cwe": "CWE-259",
+      "family": "secrets",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 214,
+        "end_line": 214
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "9c733610ce25"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 1.0,
+        "rule_confidence": "MEDIUM",
+        "severity": "low",
+        "cwe_family": "secrets"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 1.0,
+      "llm_reason": "The empty string returned when a secret is not found is a default return value, not a hard-coded password."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 6188,
+    "output_tokens": 159,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}

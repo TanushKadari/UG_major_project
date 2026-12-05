@@ -1,0 +1,179 @@
+{
+  "target": "/tmp/scai-bench-scan-wgbsuqfw/app",
+  "started_at": "2026-12-05T20:04:11.259627Z",
+  "duration_s": 9.72,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.61,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.11,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.61,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-22",
+      "kind": "code",
+      "title": "Path Traversal via Unsanitized Filename",
+      "message": "An attacker can supply a filename containing path traversal sequences (such as `../`) in the upload request. This allows writing uploaded files outside the intended UPLOAD_DIR directory, potentially overwriting critical application files or source code.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.90",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 70,
+        "end_line": 74
+      },
+      "snippet": "        extension = os.path.splitext(file.filename)[1] if file.filename else \"\"\n        meta_filename = f\"{file_id}.meta\"\n        data_filename = f\"{file_id}{extension}\"\n        \n        data_path = os.path.join(UPLOAD_DIR, data_filename)",
+      "dependency": null,
+      "references": [],
+      "fix": "Sanitize `file.filename` using `os.path.basename` and ignore any path components or extensions that contain directory traversal characters.",
+      "evidence": null,
+      "cwe_name": "Path Traversal",
+      "fingerprint": "ac75e16045d2"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 170,
+        "end_line": 170
+      },
+      "snippet": "if __name__ == \"__main__\":\n    uvicorn.run(\"__main__:app\", host=\"0.0.0.0\", port=5000, reload=False)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "1d05ae6fc985"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "061ffb9748",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 70,
+        "end_line": 74
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "ac75e16045d2"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.9,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "bc76e0f69f",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 170,
+        "end_line": 170
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "1d05ae6fc985"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard and required for web servers running inside containers or intended to accept external connections, not a vulnerability by itself."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 4787,
+    "output_tokens": 296,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}
