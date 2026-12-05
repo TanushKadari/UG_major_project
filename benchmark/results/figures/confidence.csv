@@ -1,0 +1,6 @@
+,Brier score (lower is better)
+Learned model (cross-validated),0.136
+"AI's confidence, calibrated (cross-validated)",0.124
+AI's own confidence,0.164
+Evidence level (Phase 2),0.225
+Base rate,0.243

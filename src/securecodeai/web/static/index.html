@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecureCodeAI: fixes that survive the attack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 4 9v14l12 6 12-6V9z' fill='%230e1330' stroke='%238a9bff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip" href="#try">Skip to the scanner</a>
+
+<header class="nav" id="nav">
+  <div class="nav__inner">
+    <a class="brand" href="#top" aria-label="SecureCodeAI, back to top">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 3 4 9v14l12 6 12-6V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M4 9l12 6 12-6M16 15v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".55"/>
+      </svg>
+      <span>SecureCodeAI</span>
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#try">Scan a file</a>
+      <a href="#how">How it works</a>
+      <a href="#bench">The 100 apps</a>
+      <a href="#results">Results</a>
+    </nav>
+    <span class="pill" id="ai-pill" title="">AI: checking…</span>
+  </div>
+</header>
+
+<main id="top">
+  <!-- The chamber: what the tool does, shown as it happens -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero__copy">
+      <h1 class="hero__title" id="hero-title">Every fix gets attacked before it&nbsp;counts.</h1>
+      <p class="hero__lead">SecureCodeAI checks code written by AI. It finds weaknesses with scanners and an AI reviewer, asks the AI to fix them, then attacks the app in a sealed sandbox. A fix is accepted only if the attack fails and every feature still works.</p>
+      <div class="hero__actions">
+        <a class="btn btn--primary" href="#try">Scan your code</a>
+        <a class="btn btn--ghost" href="#bench">Explore the benchmark</a>
+      </div>
+      <dl class="facts" id="facts" hidden></dl>
+    </div>
+    <figure class="chamber">
+      <canvas id="chamber" aria-label="A sealed test chamber: an attack breaks in, the AI's fix is applied, and the same attack is blocked." role="img"></canvas>
+      <figcaption class="chamber__caption" aria-live="polite">
+        <span class="chamber__dot" id="chamber-dot"></span>
+        <span id="chamber-caption">Loading the chamber</span>
+      </figcaption>
+      <p class="chamber__hint">Drag to turn it</p>
+    </figure>
+  </section>
+
+  <!-- Live: paste code, scan, fix one issue -->
+  <section class="try" id="try" aria-labelledby="try-title">
+    <div class="section-head">
+      <h2 id="try-title">Scan a file</h2>
+      <p>Paste one Python file. Scanning reads the code and never runs it. Fixing asks the AI for an edit and checks it statically here; the benchmark below shows fixes that were also attacked.</p>
+    </div>
+    <div class="console">
+      <div class="editor">
+        <div class="editor__bar">
+          <label class="toggle" id="ai-toggle-wrap">
+            <input type="checkbox" id="use-ai">
+            <span>Also ask the AI reviewer</span>
+          </label>
+          <button class="btn btn--small btn--ghost" type="button" id="load-example">Load an example</button>
+          <button class="btn btn--small btn--primary" type="button" id="scan-btn">Scan</button>
+        </div>
+        <label class="visually-hidden" for="code">Python code to scan</label>
+        <div class="editor__body">
+          <pre class="editor__gutter" id="gutter" aria-hidden="true">1</pre>
+          <textarea id="code" spellcheck="false" placeholder="Paste a Python file here, or load the example."></textarea>
+        </div>
+      </div>
+      <div class="findings" id="findings">
+        <div class="empty">
+          <p class="empty__title">No scan yet</p>
+          <p>Paste code or load the example, then press Scan. Issues appear here, worst first.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- The method, as the sequence it is -->
+  <section class="how paper" id="how" aria-labelledby="how-title">
+    <div class="section-head">
+      <h2 id="how-title">How a fix earns its place</h2>
+      <p>Five stages. The last one is the point: nothing the AI says is taken on trust.</p>
+    </div>
+    <ol class="track">
+      <li class="step"><span class="step__n">1</span><h3>Scan</h3><p>Bandit and Semgrep read the code for known risky patterns.</p></li>
+      <li class="step"><span class="step__n">2</span><h3>Review</h3><p>An AI reads the code like a security reviewer and reports what the rules can't see.</p></li>
+      <li class="step"><span class="step__n">3</span><h3>Triage</h3><p>The AI judges each scanner warning; ones it calls false alarms are set aside, not deleted.</p></li>
+      <li class="step"><span class="step__n">4</span><h3>Fix</h3><p>The AI proposes a small edit for one issue at a time, and says whether it thinks it worked.</p></li>
+      <li class="step step--prove"><span class="step__n">5</span><h3>Prove</h3><p>Five checks: the edit applies, it doesn't cheat, scanners find nothing new, the attack now fails, every feature still passes.</p></li>
+    </ol>
+  </section>
+
+  <!-- Explore every benchmark app -->
+  <section class="bench paper" id="bench" aria-labelledby="bench-title">
+    <div class="section-head">
+      <h2 id="bench-title">The benchmark apps</h2>
+      <p id="bench-lead">AI wrote each app from a BaxBench task. BaxBench's own attacks and feature tests decide what is broken and whether a fix held.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter apps">
+      <label>Written by <select id="f-writer"><option value="">Anyone</option></select></label>
+      <label>Sample <select id="f-sample"><option value="">All</option></select></label>
+      <label>Framework <select id="f-framework"><option value="">Both</option><option>Flask</option><option>FastAPI</option></select></label>
+      <label>Show <select id="f-show">
+        <option value="">Every app</option>
+        <option value="attacked">An attack worked</option>
+        <option value="fixed">Made secure by a fix</option>
+        <option value="secure">Secure as written</option>
+      </select></label>
+      <span class="filters__count" id="bench-count"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="apps">
+        <thead><tr><th scope="col">Task</th><th scope="col">Framework</th><th scope="col">Sample</th><th scope="col">Works</th><th scope="col">Attacks that worked</th><th scope="col">After fixing</th></tr></thead>
+        <tbody id="apps-body"><tr><td colspan="6" class="muted">Loading the apps…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="more"><button class="btn btn--ghost" type="button" id="apps-more" hidden>Show more apps</button></div>
+  </section>
+
+  <!-- The numbers -->
+  <section class="results paper" id="results" aria-labelledby="results-title">
+    <div class="section-head">
+      <h2 id="results-title">Results</h2>
+      <p>Computed from the saved result files on this machine; nothing here is typed in by hand.</p>
+    </div>
+    <div class="headline-grid" id="headline-grid"></div>
+    <div class="figures-head">
+      <h3>Figures</h3>
+      <label>Apps <select id="fig-set"><option value="">All samples</option></select></label>
+    </div>
+    <div class="figures" id="figures"></div>
+    <div class="confidence" id="confidence"></div>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawer-title">
+  <div class="drawer__scrim" data-close></div>
+  <div class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <button class="drawer__close" type="button" data-close aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <div id="drawer-body"></div>
+  </div>
+</aside>
+
+<footer class="foot">
+  <p>SecureCodeAI <span id="version"></span>. Runs on this computer; pasted code is never executed. Benchmark tasks and attacks: BaxBench (MIT licence).</p>
+</footer>
+
+<script src="/static/chamber.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

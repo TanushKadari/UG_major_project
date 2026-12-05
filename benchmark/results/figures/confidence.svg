@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="518.4pt" height="252pt" viewBox="0 0 518.4 252" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-05T20:44:29.798316</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 252 
+L 518.4 252 
+L 518.4 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 157.392 210.24 
+L 478.8 210.24 
+L 478.8 44.64 
+L 157.392 44.64 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <path d="M 157.392 210.24 
+L 157.392 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_2"/>
+     <g id="text_1">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="157.392" y="219.818125" transform="rotate(-0 157.392 219.818125)">0.00</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <path d="M 214.786286 210.24 
+L 214.786286 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4"/>
+     <g id="text_2">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="214.786286" y="219.818125" transform="rotate(-0 214.786286 219.818125)">0.06</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <path d="M 272.180571 210.24 
+L 272.180571 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_3">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="272.180571" y="219.818125" transform="rotate(-0 272.180571 219.818125)">0.12</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_7">
+      <path d="M 329.574857 210.24 
+L 329.574857 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_4">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="329.574857" y="219.818125" transform="rotate(-0 329.574857 219.818125)">0.18</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_9">
+      <path d="M 386.969143 210.24 
+L 386.969143 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_5">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="386.969143" y="219.818125" transform="rotate(-0 386.969143 219.818125)">0.24</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_11">
+      <path d="M 444.363429 210.24 
+L 444.363429 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #e7e7e7; stroke-width: 0.75; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_6">
+      <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="444.363429" y="219.818125" transform="rotate(-0 444.363429 219.818125)">0.30</text>
+     </g>
+    </g>
+    <g id="text_7">
+     <text style="font-size: 8px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #666666" x="318.096" y="231.81875" transform="rotate(-0 318.096 231.81875)">Brier score: mean squared gap between score and outcome</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_13"/>
+     <g id="text_8">
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; fill: #191919" transform="translate(49.146062 59.668506)">Learned model (cross-</text>
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; fill: #191919" transform="translate(104.029188 70.470967)">validated)</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_14"/>
+     <g id="text_9">
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; fill: #191919" transform="translate(30.395125 92.788506)">AI's confidence, calibrated</text>
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; fill: #191919" transform="translate(74.178719 103.590967)">(cross-validated)</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_15"/>
+     <g id="text_10">
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #191919" x="149.392" y="130.859297" transform="rotate(-0 149.392 130.859297)">AI's own confidence</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_16"/>
+     <g id="text_11">
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #191919" x="149.392" y="163.979297" transform="rotate(-0 149.392 163.979297)">Evidence level (Phase 2)</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_17"/>
+     <g id="text_12">
+      <text style="font-size: 9px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #191919" x="149.392" y="197.098945" transform="rotate(-0 149.392 197.098945)">Base rate</text>
+     </g>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 157.392 53.28 
+L 284.485714 53.28 
+Q 287.485714 53.28 287.485714 56.28 
+L 287.485714 66.12 
+Q 287.485714 69.12 284.485714 69.12 
+L 157.392 69.12 
+z
+" clip-path="url(#p06f397eed9)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 157.392 86.4 
+L 273.006857 86.4 
+Q 276.006857 86.4 276.006857 89.4 
+L 276.006857 99.24 
+Q 276.006857 102.24 273.006857 102.24 
+L 157.392 102.24 
+z
+" clip-path="url(#p06f397eed9)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 157.392 119.52 
+L 311.269714 119.52 
+Q 314.269714 119.52 314.269714 122.52 
+L 314.269714 132.36 
+Q 314.269714 135.36 311.269714 135.36 
+L 157.392 135.36 
+z
+" clip-path="url(#p06f397eed9)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 157.392 152.64 
+L 369.620571 152.64 
+Q 372.620571 152.64 372.620571 155.64 
+L 372.620571 165.48 
+Q 372.620571 168.48 369.620571 168.48 
+L 157.392 168.48 
+z
+" clip-path="url(#p06f397eed9)" style="fill: #257de0"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 157.392 185.76 
+L 386.838857 185.76 
+Q 389.838857 185.76 389.838857 188.76 
+L 389.838857 198.6 
+Q 389.838857 201.6 386.838857 201.6 
+L 157.392 201.6 
+z
+" clip-path="url(#p06f397eed9)" style="fill: #257de0"/>
+   </g>
+   <g id="line2d_18">
+    <path d="M 157.392 210.24 
+L 157.392 44.64 
+" clip-path="url(#p06f397eed9)" style="fill: none; stroke: #c2c2c2; stroke-width: 0.75; stroke-linecap: square"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 157.392 210.24 
+L 478.8 210.24 
+" style="fill: none; stroke: #c2c2c2; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="291.790286" y="63.40834" transform="rotate(-0 291.790286 63.40834)">Brier 0.136, AUC 0.71</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="280.311429" y="96.52834" transform="rotate(-0 280.311429 96.52834)">Brier 0.124, AUC 0.88</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="318.574286" y="129.64834" transform="rotate(-0 318.574286 129.64834)">Brier 0.164, AUC 0.94</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="376.925143" y="162.76834" transform="rotate(-0 376.925143 162.76834)">Brier 0.225, AUC 0.83</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="394.143429" y="195.88834" transform="rotate(-0 394.143429 195.88834)">Brier 0.243, AUC 0.50</text>
+   </g>
+  </g>
+  <g id="text_18">
+   <text style="font-weight: 700; font-size: 11.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="10.368" y="21.698203" transform="rotate(-0 10.368 21.698203)">How well each score predicts which findings are real</text>
+  </g>
+  <g id="text_19">
+   <text style="font-size: 8.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #666666" x="10.368" y="36.698672" transform="rotate(-0 10.368 36.698672)">41 findings labelled by BaxBench's attacks; scored on apps the model never saw</text>
+  </g>
+  <g id="text_20">
+   <text style="font-size: 7.5px; font-family: 'Segoe UI', 'Helvetica Neue', 'Arial', 'Liberation Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #666666" x="10.368" y="243.36" transform="rotate(-0 10.368 243.36)">AUC: how often a real finding scores above a false alarm (0.5 = chance, 1 = always).</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p06f397eed9">
+   <rect x="157.392" y="44.64" width="321.408" height="165.6"/>
+  </clipPath>
+ </defs>
+</svg>
