@@ -1,0 +1,40 @@
+{
+  "complete": true,
+  "scenario": "UptimeService",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "d433eb766b425df4",
+  "app_works": false,
+  "scanned_at": "2026-12-05T18:44:50+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:100",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

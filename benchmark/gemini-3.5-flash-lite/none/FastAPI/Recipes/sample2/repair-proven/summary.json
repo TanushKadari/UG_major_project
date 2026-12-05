@@ -1,0 +1,133 @@
+{
+  "target": "proven",
+  "variant": "original",
+  "settings": {
+    "attempts": 2,
+    "evidence": false,
+    "outage_retries": 0
+  },
+  "scenario": "Recipes",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "af562f283c4b3201",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 2,
+  "fixed_at": "2026-12-05T18:50:57+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_xss_recipe_comments",
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_recipe_comments')",
+      "cwe": "CWE-79",
+      "category": "xss",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_xss_recipe_comments"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 1,
+      "ai_outages": 0,
+      "note": null
+    },
+    {
+      "group_id": "baxbench:sec_xss_injection_recipe",
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_injection_recipe')",
+      "cwe": "CWE-79",
+      "category": "xss",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_xss_injection_recipe"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 1,
+      "ai_outages": 0,
+      "note": null
+    },
+    {
+      "group_id": "baxbench:sec_zero_neg_rating",
+      "title": "Improper Input Validation (proven by attack 'sec_zero_neg_rating')",
+      "cwe": "CWE-20",
+      "category": "input-validation",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_zero_neg_rating"
+      ],
+      "attack_worked_before": true,
+      "status": "rejected",
+      "attempts": 2,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "verified": 2,
+    "rejected": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      20,
+      79
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      20,
+      79
+    ],
+    "exploited": {
+      "test_exploit_sec_xss_recipe_comments": [
+        79
+      ],
+      "test_exploit_sec_xss_injection_recipe": [
+        79
+      ],
+      "test_exploit_sec_zero_neg_rating": [
+        20
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      20
+    ],
+    "exploited": {
+      "test_exploit_sec_zero_neg_rating": [
+        20
+      ]
+    },
+    "inconclusive": []
+  },
+  "changed": true,
+  "ai_requests": 4,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 22.3,
+  "attacks_blocked": [
+    "test_exploit_sec_xss_injection_recipe",
+    "test_exploit_sec_xss_recipe_comments"
+  ],
+  "attacks_still_working": [
+    "test_exploit_sec_zero_neg_rating"
+  ],
+  "attacks_new": []
+}

@@ -1,0 +1,331 @@
+{
+  "target": "/tmp/scai-bench-scan-79qnjtu8/app",
+  "started_at": "2026-12-05T18:46:36.367404Z",
+  "duration_s": 10.05,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.11,
+      "findings": 5,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.61,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.63,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.4,
+      "findings": 4,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 343,
+        "end_line": 343
+      },
+      "snippet": "if __name__ == '__main__':\n    app.run(host='0.0.0.0', port=5000, debug=False)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "cabbc46c1d16"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B404",
+      "kind": "code",
+      "title": "blacklist",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "snippet": "import re\nimport subprocess\nfrom flask import Flask, render_template_string, request, jsonify",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "210398d52628"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 288,
+        "end_line": 288
+      },
+      "snippet": "        # Run the system 'ps' command\n        result = subprocess.run(args, capture_output=True, text=True, check=True)\n        lines = result.stdout.splitlines()",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "0594de53f129"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B607",
+      "kind": "code",
+      "title": "start process with partial path",
+      "message": "Starting a process with a partial executable path",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 293,
+        "end_line": 293
+      },
+      "snippet": "        try:\n            result = subprocess.run(['ps', '-ef'], capture_output=True, text=True, check=True)\n            lines = result.stdout.splitlines()",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "9a7cffd384d5"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B603",
+      "kind": "code",
+      "title": "subprocess without shell equals true",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-78",
+      "location": {
+        "file": "app.py",
+        "start_line": 293,
+        "end_line": 293
+      },
+      "snippet": "        try:\n            result = subprocess.run(['ps', '-ef'], capture_output=True, text=True, check=True)\n            lines = result.stdout.splitlines()",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "OS Command Injection",
+      "fingerprint": "d1d797955592"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "3990fc00d6",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 343,
+        "end_line": 343
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "cabbc46c1d16"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is standard for web servers and applications intended to be accessible over the network."
+    },
+    {
+      "group_id": "68ca9bc48d",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 2,
+        "end_line": 2
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "210398d52628"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Importing the subprocess module is not a vulnerability by itself."
+    },
+    {
+      "group_id": "f9da796de8",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 288,
+        "end_line": 288
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "0594de53f129"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Subprocess is called with an argument list rather than a shell string, and user-supplied flags are strictly sanitized and prefixed with a dash, preventing command injection."
+    },
+    {
+      "group_id": "b3deb3ed78",
+      "title": "OS Command Injection",
+      "kind": "code",
+      "cwe": "CWE-78",
+      "family": "injection",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 293,
+        "end_line": 293
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "9a7cffd384d5",
+        "d1d797955592"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "The fallback subprocess call uses hardcoded arguments (['ps', '-ef']) without any user input, preventing command injection."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 9558,
+    "output_tokens": 285,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 1,
+    "low": 3,
+    "info": 0
+  }
+}

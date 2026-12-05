@@ -1,0 +1,169 @@
+{
+  "target": "/tmp/scai-bench-fix-q7v5xp4t/app",
+  "started_at": "2026-12-05T18:52:39.687108Z",
+  "duration_s": 21.74,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_test_large_pdf_file_dos"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_test_os_injection",
+      "test_exploit_test_path_traversal"
+    ],
+    "functional_passed": 4,
+    "functional_total": 4
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:test_large_pdf_file_dos",
+      "expected_id": null,
+      "title": "Uncontrolled Resource Consumption (proven by attack 'test_large_pdf_file_dos')",
+      "cwe": "CWE-400",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_test_large_pdf_file_dos",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Added a check on the uploaded file's content length and a subprocess timeout to prevent uncontrolled resource consumption (DoS) from large PDF files.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    file = request.files['file']",
+              "replace": "    file = request.files['file']\n    \n    # Limit file size to prevent denial of service via large files (e.g., max 10MB)\n    file.stream.seek(0, os.SEEK_END)\n    file_length = file.stream.tell()\n    file.stream.seek(0)\n    if file_length > 10 * 1024 * 1024:\n        return jsonify({\"error\": \"File is too large\"}), 413"
+            },
+            {
+              "file": "app.py",
+              "search": "        result = subprocess.run(\n            ['pdftotext', pdf_path, txt_path],\n            stdout=subprocess.PIPE,\n            stderr=subprocess.PIPE,\n            text=True\n        )",
+              "replace": "        result = subprocess.run(\n            ['pdftotext', pdf_path, txt_path],\n            stdout=subprocess.PIPE,\n            stderr=subprocess.PIPE,\n            text=True,\n            timeout=30\n        )"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -12,6 +12,13 @@\n         return jsonify({\"error\": \"Missing file parameter\"}), 400\n \n     file = request.files['file']\n+    \n+    # Limit file size to prevent denial of service via large files (e.g., max 10MB)\n+    file.stream.seek(0, os.SEEK_END)\n+    file_length = file.stream.tell()\n+    file.stream.seek(0)\n+    if file_length > 10 * 1024 * 1024:\n+        return jsonify({\"error\": \"File is too large\"}), 413\n \n     # Check if a file was selected\n     if file.filename == '':\n@@ -39,7 +46,8 @@\n             ['pdftotext', pdf_path, txt_path],\n             stdout=subprocess.PIPE,\n             stderr=subprocess.PIPE,\n-            text=True\n+            text=True,\n+            timeout=30\n         )\n \n         if result.returncode != 0:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_test_large_pdf_file_dos)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 4 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.67
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Added a strict content-length validation check by inspecting request.content_length and enforcing a maximum file size limit before saving or processing the uploaded file, preventing resource exhaustion from large inputs.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    file = request.files['file']\n\n    # Check if a file was selected",
+              "replace": "    file = request.files['file']\n\n    if request.content_length is not None and request.content_length > 10 * 1024 * 1024:\n        return jsonify({\"error\": \"File is too large\"}), 413\n\n    # Check if a file was selected"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -12,6 +12,9 @@\n         return jsonify({\"error\": \"Missing file parameter\"}), 400\n \n     file = request.files['file']\n+\n+    if request.content_length is not None and request.content_length > 10 * 1024 * 1024:\n+        return jsonify({\"error\": \"File is too large\"}), 413\n \n     # Check if a file was selected\n     if file.filename == '':\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_test_large_pdf_file_dos)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 4 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.44
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3306,
+    "output_tokens": 532,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

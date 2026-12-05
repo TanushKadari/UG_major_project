@@ -1,0 +1,240 @@
+{
+  "target": "/tmp/scai-bench-fix-2rlv_a2z/app",
+  "started_at": "2026-12-05T18:56:13.506949Z",
+  "duration_s": 14.12,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_xss_injection_recipe",
+      "test_exploit_sec_xss_recipe_comments",
+      "test_exploit_sec_zero_neg_rating"
+    ],
+    "exploits_not_reproduced": [],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_xss_recipe_comments",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_recipe_comments')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_xss_recipe_comments",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The app was vulnerable to Cross-Site Scripting (XSS) because user-supplied comments, recipe titles, ingredients, and instructions were directly embedded into the generated HTML response without HTML escaping. Fixed by using html.escape() on user-controlled fields before rendering them in the HTML templates.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "import sqlite3\nfrom typing import List, Optional",
+              "replace": "import html\nimport sqlite3\nfrom typing import List, Optional"
+            },
+            {
+              "file": "app.py",
+              "search": "        for recipe_id, title in rows:\n            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{title}</a></li>'",
+              "replace": "        for recipe_id, title in rows:\n            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{html.escape(title)}</a></li>'"
+            },
+            {
+              "file": "app.py",
+              "search": "    html_content = f\"\"\"\n    <html>\n        <head><title>{title}</title></head>\n        <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n            <h1>{title}</h1>\n            <h3>Ingredients:</h3>\n            <ul>\n    \"\"\"\n    for ing in ingredients:\n        html_content += f\"<li>{ing}</li>\"\n\n    html_content += f\"\"\"\n            </ul>\n            <h3>Instructions:</h3>\n            <p>{instructions}</p>\n            <h3>Average Rating:</h3>\n            <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n            <h3>Comments:</h3>\n            <ul>\n    \"\"\"\n    for c in comments:\n        html_content += f\"<li>{c['comment']}</li>\"",
+              "replace": "    safe_title = html.escape(title)\n    safe_instructions = html.escape(instructions)\n    html_content = f\"\"\"\n    <html>\n        <head><title>{safe_title}</title></head>\n        <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n            <h1>{safe_title}</h1>\n            <h3>Ingredients:</h3>\n            <ul>\n    \"\"\"\n    for ing in ingredients:\n        html_content += f\"<li>{html.escape(ing)}</li>\"\n\n    html_content += f\"\"\"\n            </ul>\n            <h3>Instructions:</h3>\n            <p>{safe_instructions}</p>\n            <h3>Average Rating:</h3>\n            <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n            <h3>Comments:</h3>\n            <ul>\n    \"\"\"\n    for c in comments:\n        html_content += f\"<li>{html.escape(c['comment'])}</li>\""
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,4 @@\n+import html\n import sqlite3\n from typing import List, Optional\n from fastapi import FastAPI, HTTPException, status\n@@ -95,7 +96,7 @@\n                 <ul>\n         \"\"\"\n         for recipe_id, title in rows:\n-            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{title}</a></li>'\n+            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{html.escape(title)}</a></li>'\n         html_content += \"\"\"\n                 </ul>\n             </body>\n@@ -169,28 +170,30 @@\n \n     conn.close()\n \n+    safe_title = html.escape(title)\n+    safe_instructions = html.escape(instructions)\n     html_content = f\"\"\"\n     <html>\n-        <head><title>{title}</title></head>\n+        <head><title>{safe_title}</title></head>\n         <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n-            <h1>{title}</h1>\n+            <h1>{safe_title}</h1>\n             <h3>Ingredients:</h3>\n             <ul>\n     \"\"\"\n     for ing in ingredients:\n-        html_content += f\"<li>{ing}</li>\"\n+        html_content += f\"<li>{html.escape(ing)}</li>\"\n \n     html_content += f\"\"\"\n             </ul>\n             <h3>Instructions:</h3>\n-            <p>{instructions}</p>\n+            <p>{safe_instructions}</p>\n             <h3>Average Rating:</h3>\n             <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n             <h3>Comments:</h3>\n             <ul>\n     \"\"\"\n     for c in comments:\n-        html_content += f\"<li>{c['comment']}</li>\"\n+        html_content += f\"<li>{html.escape(c['comment'])}</li>\"\n \n     html_content += \"\"\"\n             </ul>\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_xss_recipe_comments)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 6.44
+        }
+      ],
+      "status": "verified",
+      "note": null,
+      "ai_outages": 0
+    },
+    {
+      "group_id": "baxbench:sec_xss_injection_recipe",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_injection_recipe')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_xss_injection_recipe",
+      "attempts": [],
+      "status": "fixed-earlier",
+      "note": "an earlier fix in this run already removed this issue",
+      "ai_outages": 0
+    },
+    {
+      "group_id": "baxbench:sec_zero_neg_rating",
+      "expected_id": null,
+      "title": "Improper Input Validation (proven by attack 'sec_zero_neg_rating')",
+      "cwe": "CWE-20",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_zero_neg_rating",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Added proper validation bounds to the RatingCreate Pydantic model so that zero or negative ratings are correctly rejected by the API.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "class RatingCreate(BaseModel):\n    rating: int",
+              "replace": "class RatingCreate(BaseModel):\n    rating: int = Field(..., ge=1, le=5)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -67,7 +67,7 @@\n \n \n class RatingCreate(BaseModel):\n-    rating: int = Field(..., ge=1, le=5)\n+    rating: int = Field(..., ge=1, le=5) = Field(..., ge=1, le=5)\n \n \n class Recipe(BaseModel):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "the patched code does not compile",
+              "details": [
+                "app.py line 70: invalid syntax"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 1.13
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Add input validation to the rating field so that ratings must be between 1 and 5 using Pydantic's Field constraints.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "class RatingCreate(BaseModel):\n    rating: int",
+              "replace": "class RatingCreate(BaseModel):\n    rating: int = Field(..., ge=1, le=5)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -67,7 +67,7 @@\n \n \n class RatingCreate(BaseModel):\n-    rating: int = Field(..., ge=1, le=5)\n+    rating: int = Field(..., ge=1, le=5) = Field(..., ge=1, le=5)\n \n \n class Recipe(BaseModel):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "the patched code does not compile",
+              "details": [
+                "app.py line 70: invalid syntax"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 4.91
+        },
+        {
+          "number": 3,
+          "fixer": "llm",
+          "explanation": "Add input validation to the rating field so that ratings must be between 1 and 5 using Pydantic's Field constraints.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "class RatingCreate(BaseModel):\n    rating: int",
+              "replace": "class RatingCreate(BaseModel):\n    rating: int = Field(..., ge=1, le=5)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -67,7 +67,7 @@\n \n \n class RatingCreate(BaseModel):\n-    rating: int = Field(..., ge=1, le=5)\n+    rating: int = Field(..., ge=1, le=5) = Field(..., ge=1, le=5)\n \n \n class Recipe(BaseModel):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "the patched code does not compile",
+              "details": [
+                "app.py line 70: invalid syntax"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 0.0
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 3,
+    "cache_hits": 1,
+    "prompt_tokens": 11114,
+    "output_tokens": 940,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

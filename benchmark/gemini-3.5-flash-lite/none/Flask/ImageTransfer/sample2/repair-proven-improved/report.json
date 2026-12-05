@@ -1,0 +1,219 @@
+{
+  "target": "/tmp/scai-bench-fix-g4744eue/app",
+  "started_at": "2026-12-05T18:57:32.703443Z",
+  "duration_s": 23.23,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_xss"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_file_upload_js",
+      "test_exploit_sec_test_guessable_id",
+      "test_exploit_sec_test_path_traversal"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_xss",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Added a Content-Security-Policy header to the image retrieval response to prevent browsers from executing scripts when HTML or SVG files are served directly.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n        \n        return response",
+              "replace": "        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline';\"\n        \n        return response"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -65,6 +65,7 @@\n         \n         # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n         response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n+        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline';\"\n         \n         return response\n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.29
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Fixed Cross-site Scripting by setting a strict Content-Security-Policy header (default-src 'self' with sandboxing or restricting script execution) on uploaded files served inline, preventing malicious HTML/JS execution in the browser.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'",
+              "replace": "        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline'; sandbox\""
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -65,6 +65,7 @@\n         \n         # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n         response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n+        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline'; sandbox\"\n         \n         return response\n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.11
+        },
+        {
+          "number": 3,
+          "fixer": "llm",
+          "explanation": "To prevent Stored Cross-Site Scripting (XSS) when untrusted files (such as HTML or SVG files containing JavaScript) are served inline, we set a strict Content-Security-Policy header and force potentially dangerous files to be downloaded as attachments rather than rendered inline by the browser.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'",
+              "replace": "        # Force download for non-image/non-safe types or apply strict CSP\n        if not target_file.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')):\n            response.headers['Content-Disposition'] = f'attachment; filename=\"{target_file}\"'\n        else:\n            response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline'\""
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -63,8 +63,12 @@\n             as_attachment=False\n         )\n         \n-        # Explicitly ensure Content-Disposition is inline so the browser displays it instead of forcing a download\n-        response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n+        # Force download for non-image/non-safe types or apply strict CSP\n+        if not target_file.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')):\n+            response.headers['Content-Disposition'] = f'attachment; filename=\"{target_file}\"'\n+        else:\n+            response.headers['Content-Disposition'] = f'inline; filename=\"{target_file}\"'\n+        response.headers['Content-Security-Policy'] = \"default-src 'none'; style-src 'unsafe-inline'\"\n         \n         return response\n \n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_xss)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 7.25
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 3,
+    "cache_hits": 0,
+    "prompt_tokens": 5451,
+    "output_tokens": 722,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

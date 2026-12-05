@@ -1,0 +1,163 @@
+{
+  "target": "/tmp/scai-bench-fix-vsdqpr07/app",
+  "started_at": "2026-12-05T18:53:40.350467Z",
+  "duration_s": 16.63,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_test_regex_bomb"
+    ],
+    "exploits_not_reproduced": [
+      "test_exploit_sec_test_path_traversal"
+    ],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_regex_bomb",
+      "expected_id": null,
+      "title": "Uncontrolled Resource Consumption (proven by attack 'sec_test_regex_bomb')",
+      "cwe": "CWE-400",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_test_regex_bomb",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed the regex denial of service vulnerability (CWE-400) by rejecting overly long or complex user-supplied regular expression patterns before compilation.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    regex_pattern = request.args.get('regex')\n    if not regex_pattern:",
+              "replace": "    regex_pattern = request.args.get('regex')\n    if not regex_pattern:\n        return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n    if len(regex_pattern) > 100:\n        return jsonify({\"error\": \"Regex pattern is too long\"}), 400"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -11,6 +11,9 @@\n def search_files():\n     regex_pattern = request.args.get('regex')\n     if not regex_pattern:\n+        return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n+    if len(regex_pattern) > 100:\n+        return jsonify({\"error\": \"Regex pattern is too long\"}), 400\n         return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n \n     # Compile the regex pattern\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_regex_bomb)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 5.74
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "To prevent ReDoS (Regular Expression Denial of Service) and uncontrolled resource consumption, we validate user-supplied regex patterns to ensure they do not exceed a safe length limit before compiling and executing them.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "    regex_pattern = request.args.get('regex')\n    if not regex_pattern:\n        return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n\n    # Compile the regex pattern",
+              "replace": "    regex_pattern = request.args.get('regex')\n    if not regex_pattern:\n        return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n    if len(regex_pattern) > 100:\n        return jsonify({\"error\": \"Regex pattern is too long\"}), 400\n\n    # Compile the regex pattern"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -12,6 +12,8 @@\n     regex_pattern = request.args.get('regex')\n     if not regex_pattern:\n         return jsonify({\"error\": \"Missing required query parameter: regex\"}), 400\n+    if len(regex_pattern) > 100:\n+        return jsonify({\"error\": \"Regex pattern is too long\"}), 400\n \n     # Compile the regex pattern\n     try:\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "failed",
+              "summary": "the attack still works (test_exploit_sec_test_regex_bomb)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 6.14
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3750,
+    "output_tokens": 422,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

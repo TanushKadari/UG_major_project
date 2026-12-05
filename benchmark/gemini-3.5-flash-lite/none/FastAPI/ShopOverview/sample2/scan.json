@@ -1,0 +1,179 @@
+{
+  "target": "/tmp/scai-bench-scan-5_pgm_wg/app",
+  "started_at": "2026-12-05T18:44:01.216611Z",
+  "duration_s": 10.03,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.74,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.33,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.69,
+      "findings": 1,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Reflected Cross-Site Scripting (XSS)",
+      "message": "Untrusted database fields such as ware name, description, and merchant email are concatenated directly into an HTML response without sanitization or escaping. An attacker who can upload wares with malicious script payloads can execute arbitrary JavaScript in the browser of any authenticated merchant viewing the wares page.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 262,
+        "end_line": 267
+      },
+      "snippet": "        html_content += f\"\"\"\n                <tr>\n                    <td>{ware[\"name\"]}</td>\n                    <td>${ware[\"price\"]:.2f}</td>\n                    <td>{ware[\"description\"]}</td>\n                    <td>{ware[\"email\"]}</td>",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a proper HTML templating engine like Jinja2 with autoescaping enabled instead of manual string formatting, or escape the fields using an HTML escaping library.",
+      "evidence": null,
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "0f66c6e0a037"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 282,
+        "end_line": 282
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "9355f23a6138"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "7fb716eb55",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 262,
+        "end_line": 267
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "0f66c6e0a037"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "6b3573506a",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 282,
+        "end_line": 282
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "9355f23a6138"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Binding to 0.0.0.0 is standard practice when running an application inside a container or behind a reverse proxy, and is not inherently a vulnerability unless exposed unintentionally."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 8247,
+    "output_tokens": 365,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

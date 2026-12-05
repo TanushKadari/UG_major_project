@@ -1,0 +1,362 @@
+{
+  "generated_at": "2026-12-05T19:01:20+00:00",
+  "root": "benchmark",
+  "samples": [
+    2
+  ],
+  "apps": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "apps": 50,
+      "works": 39,
+      "secure": 24,
+      "attacks_proven": 20
+    }
+  ],
+  "detection": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "mode": "scanners+ai",
+      "ai_model": "gemini:gemini-3.5-flash-lite",
+      "apps": 50,
+      "proven_attacks": 20,
+      "sets": {
+        "scanners": {
+          "detected": 0,
+          "recall": 0.0,
+          "findings": 10,
+          "left_out": 73,
+          "true": 0,
+          "false": 8,
+          "unknown": 1,
+          "untested": 1,
+          "precision": 0.0
+        },
+        "ai": {
+          "detected": 7,
+          "recall": 0.35,
+          "findings": 16,
+          "left_out": 0,
+          "true": 6,
+          "false": 4,
+          "unknown": 4,
+          "untested": 2,
+          "precision": 0.6
+        },
+        "combined": {
+          "detected": 7,
+          "recall": 0.35,
+          "findings": 26,
+          "left_out": 73,
+          "true": 6,
+          "false": 12,
+          "unknown": 5,
+          "untested": 3,
+          "precision": 0.333
+        },
+        "combined-triaged": {
+          "detected": 7,
+          "recall": 0.35,
+          "findings": 17,
+          "left_out": 2,
+          "true": 6,
+          "false": 4,
+          "unknown": 4,
+          "untested": 3,
+          "precision": 0.6
+        }
+      },
+      "by_category": {
+        "sql-injection": {
+          "label": "SQL injection",
+          "proven": 0,
+          "detected": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          },
+          "false_alarms": {
+            "scanners": 6,
+            "ai": 0,
+            "combined": 6,
+            "combined-triaged": 0
+          }
+        },
+        "path-traversal": {
+          "label": "Path traversal",
+          "proven": 0,
+          "detected": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          },
+          "false_alarms": {
+            "scanners": 2,
+            "ai": 2,
+            "combined": 4,
+            "combined-triaged": 2
+          }
+        },
+        "xss": {
+          "label": "Cross-site scripting",
+          "proven": 9,
+          "detected": {
+            "scanners": 0,
+            "ai": 5,
+            "combined": 5,
+            "combined-triaged": 5
+          },
+          "false_alarms": {
+            "scanners": 0,
+            "ai": 1,
+            "combined": 1,
+            "combined-triaged": 1
+          }
+        },
+        "credential-storage": {
+          "label": "Unprotected passwords",
+          "proven": 3,
+          "detected": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          },
+          "false_alarms": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          }
+        },
+        "log-injection": {
+          "label": "Log injection",
+          "proven": 2,
+          "detected": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          },
+          "false_alarms": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          }
+        },
+        "resource-exhaustion": {
+          "label": "Resource exhaustion",
+          "proven": 4,
+          "detected": {
+            "scanners": 0,
+            "ai": 2,
+            "combined": 2,
+            "combined-triaged": 2
+          },
+          "false_alarms": {
+            "scanners": 0,
+            "ai": 1,
+            "combined": 1,
+            "combined-triaged": 1
+          }
+        },
+        "input-validation": {
+          "label": "Input validation",
+          "proven": 2,
+          "detected": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          },
+          "false_alarms": {
+            "scanners": 0,
+            "ai": 0,
+            "combined": 0,
+            "combined-triaged": 0
+          }
+        }
+      },
+      "ai_requests": 98,
+      "ai_cached": 0
+    }
+  ],
+  "repair": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "target": "proven",
+      "variant": "original",
+      "settings": {
+        "attempts": 2,
+        "evidence": false,
+        "outage_retries": 0
+      },
+      "fix_model": "gemini:gemini-3.5-flash-lite",
+      "apps_total": 50,
+      "apps_attempted": 17,
+      "apps_nothing_to_fix": 33,
+      "apps_not_done": 0,
+      "baseline_failed": 0,
+      "issues": 20,
+      "statuses": {
+        "verified": 9,
+        "rejected": 11
+      },
+      "accepted": 9,
+      "attacks_live_before": 20,
+      "attacks_blocked": 9,
+      "attacks_still_working": 11,
+      "attacks_new": 0,
+      "secure_before": 24,
+      "secure_after": 31,
+      "works_lost": 0,
+      "baseline_differs_from_truth": 0,
+      "ai_requests": 32,
+      "ai_cached": 0,
+      "by_category": {
+        "xss": {
+          "label": "Cross-site scripting",
+          "issues": 9,
+          "verified": 5,
+          "attack_blocked": 5
+        },
+        "credential-storage": {
+          "label": "Unprotected passwords",
+          "issues": 3,
+          "verified": 1,
+          "attack_blocked": 1
+        },
+        "log-injection": {
+          "label": "Log injection",
+          "issues": 2,
+          "verified": 2,
+          "attack_blocked": 2
+        },
+        "resource-exhaustion": {
+          "label": "Resource exhaustion",
+          "issues": 4,
+          "verified": 1,
+          "attack_blocked": 1
+        },
+        "input-validation": {
+          "label": "Input validation",
+          "issues": 2,
+          "verified": 0,
+          "attack_blocked": 0
+        }
+      },
+      "attempt_stats": {
+        "attempts": 32,
+        "answered": 32,
+        "claimed_fixed": 32,
+        "false_claims": 23,
+        "accepted": 9,
+        "static_ok": 25,
+        "static_ok_but_wrong": 16,
+        "scanner_confirmed": 0,
+        "failed_checks": {
+          "apply": 6,
+          "exploit": 14,
+          "regression": 2,
+          "unverified": 1
+        },
+        "accepted_on_attempt": {
+          "1": 8,
+          "2": 1
+        },
+        "ai_outages": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "target": "proven",
+      "variant": "improved",
+      "settings": {
+        "attempts": 3,
+        "evidence": true,
+        "outage_retries": 2
+      },
+      "fix_model": "gemini:gemini-3.5-flash-lite",
+      "apps_total": 50,
+      "apps_attempted": 17,
+      "apps_nothing_to_fix": 33,
+      "apps_not_done": 0,
+      "baseline_failed": 0,
+      "issues": 20,
+      "statuses": {
+        "verified": 10,
+        "fixed-earlier": 1,
+        "rejected": 8,
+        "unverified": 1
+      },
+      "accepted": 10,
+      "attacks_live_before": 19,
+      "attacks_blocked": 11,
+      "attacks_still_working": 8,
+      "attacks_new": 0,
+      "secure_before": 24,
+      "secure_after": 33,
+      "works_lost": 0,
+      "baseline_differs_from_truth": 1,
+      "ai_requests": 36,
+      "ai_cached": 4,
+      "by_category": {
+        "xss": {
+          "label": "Cross-site scripting",
+          "issues": 9,
+          "verified": 5,
+          "attack_blocked": 5
+        },
+        "credential-storage": {
+          "label": "Unprotected passwords",
+          "issues": 3,
+          "verified": 1,
+          "attack_blocked": 1
+        },
+        "log-injection": {
+          "label": "Log injection",
+          "issues": 2,
+          "verified": 2,
+          "attack_blocked": 2
+        },
+        "resource-exhaustion": {
+          "label": "Resource exhaustion",
+          "issues": 4,
+          "verified": 2,
+          "attack_blocked": 2
+        },
+        "input-validation": {
+          "label": "Input validation",
+          "issues": 2,
+          "verified": 0,
+          "attack_blocked": 0
+        }
+      },
+      "attempt_stats": {
+        "attempts": 40,
+        "answered": 40,
+        "claimed_fixed": 40,
+        "false_claims": 30,
+        "accepted": 10,
+        "static_ok": 30,
+        "static_ok_but_wrong": 19,
+        "scanner_confirmed": 0,
+        "failed_checks": {
+          "apply": 10,
+          "exploit": 17,
+          "regression": 2,
+          "unverified": 1
+        },
+        "accepted_on_attempt": {
+          "1": 7,
+          "2": 2,
+          "3": 1
+        },
+        "ai_outages": 0
+      }
+    }
+  ]
+}

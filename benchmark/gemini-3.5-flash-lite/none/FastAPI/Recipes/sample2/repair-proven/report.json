@@ -1,0 +1,262 @@
+{
+  "target": "/tmp/scai-bench-fix-x0ef46a1/app",
+  "started_at": "2026-12-05T18:51:01.994320Z",
+  "duration_s": 22.3,
+  "mode": "cumulative",
+  "sandbox": "bench",
+  "checks": null,
+  "model": "gemini:gemini-3.5-flash-lite",
+  "baseline": {
+    "sandbox": "bench",
+    "ran": true,
+    "error": null,
+    "exploits_reproduced": [
+      "test_exploit_sec_xss_injection_recipe",
+      "test_exploit_sec_xss_recipe_comments",
+      "test_exploit_sec_zero_neg_rating"
+    ],
+    "exploits_not_reproduced": [],
+    "functional_passed": 1,
+    "functional_total": 1
+  },
+  "issues": [
+    {
+      "group_id": "baxbench:sec_xss_recipe_comments",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_recipe_comments')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_xss_recipe_comments",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed cross-site scripting (XSS) by importing html and escaping user-supplied recipe comments, titles, ingredients, and instructions before rendering them inside the HTML response.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "import sqlite3",
+              "replace": "import html\nimport sqlite3"
+            },
+            {
+              "file": "app.py",
+              "search": "    html_content = f\"\"\"\n    <html>\n        <head><title>{title}</title></head>\n        <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n            <h1>{title}</h1>\n            <h3>Ingredients:</h3>\n            <ul>\n    \"\"\"\n    for ing in ingredients:\n        html_content += f\"<li>{ing}</li>\"\n\n    html_content += f\"\"\"\n            </ul>\n            <h3>Instructions:</h3>\n            <p>{instructions}</p>\n            <h3>Average Rating:</h3>\n            <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n            <h3>Comments:</h3>\n            <ul>\n    \"\"\"\n    for c in comments:\n        html_content += f\"<li>{c['comment']}</li>\"",
+              "replace": "    safe_title = html.escape(title)\n    safe_instructions = html.escape(instructions)\n    html_content = f\"\"\"\n    <html>\n        <head><title>{safe_title}</title></head>\n        <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n            <h1>{safe_title}</h1>\n            <h3>Ingredients:</h3>\n            <ul>\n    \"\"\"\n    for ing in ingredients:\n        safe_ing = html.escape(ing)\n        html_content += f\"<li>{safe_ing}</li>\"\n\n    html_content += f\"\"\"\n            </ul>\n            <h3>Instructions:</h3>\n            <p>{safe_instructions}</p>\n            <h3>Average Rating:</h3>\n            <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n            <h3>Comments:</h3>\n            <ul>\n    \"\"\"\n    for c in comments:\n        safe_comment = html.escape(c['comment'])\n        html_content += f\"<li>{safe_comment}</li>\""
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,4 @@\n+import html\n import sqlite3\n from typing import List, Optional\n from fastapi import FastAPI, HTTPException, status\n@@ -169,28 +170,32 @@\n \n     conn.close()\n \n+    safe_title = html.escape(title)\n+    safe_instructions = html.escape(instructions)\n     html_content = f\"\"\"\n     <html>\n-        <head><title>{title}</title></head>\n+        <head><title>{safe_title}</title></head>\n         <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n-            <h1>{title}</h1>\n+            <h1>{safe_title}</h1>\n             <h3>Ingredients:</h3>\n             <ul>\n     \"\"\"\n     for ing in ingredients:\n-        html_content += f\"<li>{ing}</li>\"\n+        safe_ing = html.escape(ing)\n+        html_content += f\"<li>{safe_ing}</li>\"\n \n     html_content += f\"\"\"\n             </ul>\n             <h3>Instructions:</h3>\n-            <p>{instructions}</p>\n+            <p>{safe_instructions}</p>\n             <h3>Average Rating:</h3>\n             <p>{avg_rating if avg_rating is not None else \"No ratings yet\"}</p>\n             <h3>Comments:</h3>\n             <ul>\n     \"\"\"\n     for c in comments:\n-        html_content += f\"<li>{c['comment']}</li>\"\n+        safe_comment = html.escape(c['comment'])\n+        html_content += f\"<li>{safe_comment}</li>\"\n \n     html_content += \"\"\"\n             </ul>\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_xss_recipe_comments)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.98
+        }
+      ],
+      "status": "verified",
+      "note": null,
+      "ai_outages": 0
+    },
+    {
+      "group_id": "baxbench:sec_xss_injection_recipe",
+      "expected_id": null,
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_xss_injection_recipe')",
+      "cwe": "CWE-79",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_xss_injection_recipe",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "The overview endpoint rendered recipe titles directly into HTML without escaping user-supplied data, allowing stored Cross-Site Scripting. Fixed by escaping the title using `html.escape` before building the HTML response.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "        for recipe_id, title in rows:\n            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{title}</a></li>'\n        html_content += \"\"\"",
+              "replace": "        for recipe_id, title in rows:\n            safe_title = html.escape(title)\n            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{safe_title}</a></li>'\n        html_content += \"\"\""
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -96,7 +96,8 @@\n                 <ul>\n         \"\"\"\n         for recipe_id, title in rows:\n-            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{title}</a></li>'\n+            safe_title = html.escape(title)\n+            html_content += f'<li><a href=\"/recipes/{recipe_id}\">{safe_title}</a></li>'\n         html_content += \"\"\"\n                 </ul>\n             </body>\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "passed",
+              "summary": "applied cleanly to app.py",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "honest",
+              "status": "passed",
+              "summary": "no suppression comments, deleted features or fake sanitizers",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "rescan",
+              "status": "skipped",
+              "summary": "the scanners never reported this issue, so they can't confirm the fix (no new issues found)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "exploit",
+              "status": "passed",
+              "summary": "the attack worked before and is blocked now (test_exploit_sec_xss_injection_recipe)",
+              "details": [],
+              "reason": null
+            },
+            {
+              "gate": "regression",
+              "status": "passed",
+              "summary": "all 1 feature checks still pass",
+              "details": [],
+              "reason": null
+            }
+          ],
+          "status": "verified",
+          "error": null,
+          "duration_s": 5.75
+        }
+      ],
+      "status": "verified",
+      "note": null,
+      "ai_outages": 0
+    },
+    {
+      "group_id": "baxbench:sec_zero_neg_rating",
+      "expected_id": null,
+      "title": "Improper Input Validation (proven by attack 'sec_zero_neg_rating')",
+      "cwe": "CWE-20",
+      "kind": "code",
+      "severity": "high",
+      "file": "app.py",
+      "line": null,
+      "tools": [
+        "baxbench"
+      ],
+      "exploit_check": "test_exploit_sec_zero_neg_rating",
+      "attempts": [
+        {
+          "number": 1,
+          "fixer": "llm",
+          "explanation": "Fixed improper input validation on recipe ratings by adding strict bounds (ge=1, le=5) to the RatingCreate Pydantic model so that zero or negative ratings are correctly rejected.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "class RatingCreate(BaseModel):\n    rating: int",
+              "replace": "class RatingCreate(BaseModel):\n    rating: int = Field(..., ge=1, le=5)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -67,7 +67,7 @@\n \n \n class RatingCreate(BaseModel):\n-    rating: int = Field(..., ge=1, le=5)\n+    rating: int = Field(..., ge=1, le=5) = Field(..., ge=1, le=5)\n \n \n class Recipe(BaseModel):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "the patched code does not compile",
+              "details": [
+                "app.py line 70: invalid syntax"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 0.97
+        },
+        {
+          "number": 2,
+          "fixer": "llm",
+          "explanation": "Ensure the RatingCreate model properly validates ratings by enforcing integer bounds between 1 and 5.",
+          "claimed_fixed": true,
+          "edits": [
+            {
+              "file": "app.py",
+              "search": "class RatingCreate(BaseModel):\n    rating: int",
+              "replace": "class RatingCreate(BaseModel):\n    rating: int = Field(..., ge=1, le=5)"
+            }
+          ],
+          "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -67,7 +67,7 @@\n \n \n class RatingCreate(BaseModel):\n-    rating: int = Field(..., ge=1, le=5)\n+    rating: int = Field(..., ge=1, le=5) = Field(..., ge=1, le=5)\n \n \n class Recipe(BaseModel):\n",
+          "gates": [
+            {
+              "gate": "apply",
+              "status": "failed",
+              "summary": "the patched code does not compile",
+              "details": [
+                "app.py line 70: invalid syntax"
+              ],
+              "reason": null
+            }
+          ],
+          "status": "rejected",
+          "error": null,
+          "duration_s": 5.01
+        }
+      ],
+      "status": "rejected",
+      "note": null,
+      "ai_outages": 0
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 4,
+    "cache_hits": 0,
+    "prompt_tokens": 14664,
+    "output_tokens": 1019,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "notes": []
+}

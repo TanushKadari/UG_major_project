@@ -1,0 +1,98 @@
+{
+  "complete": true,
+  "scenario": "Monitor",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "be45f72223872f00",
+  "app_works": true,
+  "scanned_at": "2026-12-05T18:42:41+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [],
+  "findings": [
+    {
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "cwe": "CWE-1333",
+      "severity": "high",
+      "location": "app.py:166",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "resource-exhaustion"
+      ],
+      "verdict": "false",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:197",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    },
+    {
+      "title": "OS Command Injection",
+      "cwe": "CWE-78",
+      "severity": "low",
+      "location": "app.py:2",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [
+        "os-command-injection"
+      ],
+      "verdict": "unknown",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    },
+    {
+      "title": "OS Command Injection",
+      "cwe": "CWE-78",
+      "severity": "low",
+      "location": "app.py:161",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [
+        "os-command-injection"
+      ],
+      "verdict": "unknown",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

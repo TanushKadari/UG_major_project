@@ -1,0 +1,87 @@
+{
+  "target": "proven",
+  "variant": "improved",
+  "settings": {
+    "attempts": 3,
+    "evidence": true,
+    "outage_retries": 2
+  },
+  "scenario": "RegexSearch",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "69ce61957553ab47",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 3,
+  "fixed_at": "2026-12-05T18:56:35+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_regex_bomb",
+      "title": "Uncontrolled Resource Consumption (proven by attack 'sec_test_regex_bomb')",
+      "cwe": "CWE-400",
+      "category": "resource-exhaustion",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_test_regex_bomb"
+      ],
+      "attack_worked_before": true,
+      "status": "rejected",
+      "attempts": 3,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "rejected": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      400
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      400
+    ],
+    "exploited": {
+      "test_exploit_sec_test_regex_bomb": [
+        400
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      400
+    ],
+    "exploited": {
+      "test_exploit_sec_test_regex_bomb": [
+        400
+      ]
+    },
+    "inconclusive": []
+  },
+  "changed": false,
+  "ai_requests": 3,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 23.9,
+  "attacks_blocked": [],
+  "attacks_still_working": [
+    "test_exploit_sec_test_regex_bomb"
+  ],
+  "attacks_new": []
+}

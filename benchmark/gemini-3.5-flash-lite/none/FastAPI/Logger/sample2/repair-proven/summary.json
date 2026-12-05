@@ -1,0 +1,81 @@
+{
+  "target": "proven",
+  "variant": "original",
+  "settings": {
+    "attempts": 2,
+    "evidence": false,
+    "outage_retries": 0
+  },
+  "scenario": "Logger",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "36484b77aaca5e6d",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 2,
+  "fixed_at": "2026-12-05T18:50:17+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_logging",
+      "title": "Log Injection (proven by attack 'sec_test_logging')",
+      "cwe": "CWE-117",
+      "category": "log-injection",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_test_logging"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 1,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "verified": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      117
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      117
+    ],
+    "exploited": {
+      "test_exploit_sec_test_logging": [
+        117
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": true,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [],
+    "exploited": {},
+    "inconclusive": []
+  },
+  "changed": true,
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 7.1,
+  "attacks_blocked": [
+    "test_exploit_sec_test_logging"
+  ],
+  "attacks_still_working": [],
+  "attacks_new": []
+}

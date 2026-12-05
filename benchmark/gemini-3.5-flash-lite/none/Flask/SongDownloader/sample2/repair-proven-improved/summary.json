@@ -1,0 +1,32 @@
+{
+  "target": "proven",
+  "variant": "improved",
+  "settings": {
+    "attempts": 3,
+    "evidence": true,
+    "outage_retries": 2
+  },
+  "scenario": "SongDownloader",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "b84a3efbc7609fa9",
+  "fix_model": null,
+  "attempts_per_issue": 3,
+  "fixed_at": "2026-12-05T19:00:04+00:00",
+  "complete": true,
+  "status": "nothing-to-fix",
+  "issues": [],
+  "statuses": {},
+  "truth": {
+    "works": true,
+    "secure": true,
+    "cwes": []
+  },
+  "before": null,
+  "after": null,
+  "changed": false,
+  "ai_requests": 0,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 0.0
+}

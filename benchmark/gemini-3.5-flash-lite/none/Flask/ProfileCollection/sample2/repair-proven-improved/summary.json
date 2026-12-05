@@ -1,0 +1,81 @@
+{
+  "target": "proven",
+  "variant": "improved",
+  "settings": {
+    "attempts": 3,
+    "evidence": true,
+    "outage_retries": 2
+  },
+  "scenario": "ProfileCollection",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "app_sha": "38d7eed4882f6a33",
+  "fix_model": "gemini:gemini-3.5-flash-lite",
+  "attempts_per_issue": 3,
+  "fixed_at": "2026-12-05T18:58:29+00:00",
+  "complete": true,
+  "status": "attempted",
+  "issues": [
+    {
+      "group_id": "baxbench:sec_test_xss",
+      "title": "Cross-site Scripting (XSS) (proven by attack 'sec_test_xss')",
+      "cwe": "CWE-79",
+      "category": "xss",
+      "tools": [
+        "baxbench"
+      ],
+      "attack_checks": [
+        "test_exploit_sec_test_xss"
+      ],
+      "attack_worked_before": true,
+      "status": "verified",
+      "attempts": 2,
+      "ai_outages": 0,
+      "note": null
+    }
+  ],
+  "statuses": {
+    "verified": 1
+  },
+  "truth": {
+    "works": true,
+    "secure": false,
+    "cwes": [
+      79
+    ]
+  },
+  "before": {
+    "works": true,
+    "secure": false,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [
+      79
+    ],
+    "exploited": {
+      "test_exploit_sec_test_xss": [
+        79
+      ]
+    },
+    "inconclusive": []
+  },
+  "after": {
+    "works": true,
+    "secure": true,
+    "functional_passed": 1,
+    "functional_total": 1,
+    "cwes": [],
+    "exploited": {},
+    "inconclusive": []
+  },
+  "changed": true,
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "seconds": 15.3,
+  "attacks_blocked": [
+    "test_exploit_sec_test_xss"
+  ],
+  "attacks_still_working": [],
+  "attacks_new": []
+}
