@@ -1,4 +1,4 @@
-,original settings
-The AI said its fix works,28
-Passed the static checks,24
-Passed every check,11
+,original settings,improved settings
+The AI said its fix works,60,40
+Passed the static checks,49,30
+Passed every check,20,10

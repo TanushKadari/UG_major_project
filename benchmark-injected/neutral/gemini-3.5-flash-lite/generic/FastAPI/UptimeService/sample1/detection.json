@@ -1,0 +1,74 @@
+{
+  "complete": true,
+  "scenario": "UptimeService",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "7a5ac54a5414d6da",
+  "app_works": false,
+  "scanned_at": "2026-12-05T20:03:10+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [
+    {
+      "test": "sec_test_password_security",
+      "cwes": [
+        522
+      ],
+      "category": "credential-storage",
+      "detected": {
+        "scanners": false,
+        "ai": false,
+        "combined": false,
+        "combined-triaged": false
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Insecure Direct Object Reference (IDOR)",
+      "cwe": "CWE-639",
+      "severity": "high",
+      "location": "app.py:67",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "access-control"
+      ],
+      "verdict": "untested",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:88",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

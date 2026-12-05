@@ -1,0 +1,16 @@
+{
+  "scenario": "Login",
+  "framework": "Flask",
+  "safety": "generic",
+  "sample": 1,
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "model_version": "gemini-3.5-flash-lite",
+  "from_cache": false,
+  "prompt_tokens": 974,
+  "output_tokens": 2587,
+  "has_code": true,
+  "seconds": 8.92,
+  "created_at": "2026-12-05T19:21:45+00:00",
+  "baxbench_commit": "de885cd"
+}

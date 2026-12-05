@@ -1,0 +1,4 @@
+,Attacks that worked,Found by the AI reviewer
+Cross-site scripting,4,3
+Unprotected passwords,3,0
+Resource exhaustion,4,1

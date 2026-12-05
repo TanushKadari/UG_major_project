@@ -18,6 +18,7 @@ Needs matplotlib: pip install -e ".[analysis]"
 from __future__ import annotations
 
 import csv
+import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -125,7 +126,9 @@ def draw(figure: BarFigure):
     foot_in = 0.42 + 0.16 * len(figure.notes)
     height = head_in + plot_h + foot_in
     fig = plt.figure(figsize=(WIDTH_IN, height), dpi=100, facecolor=SURFACE)
-    left_in = 2.3
+    labels = [textwrap.fill(label, 30) for label in figure.labels]  # long labels wrap onto two lines
+    longest = max((len(line) for label in labels for line in label.splitlines()), default=10)
+    left_in = max(1.3, min(2.6, 0.068 * longest + 0.35))
     ax = fig.add_axes((left_in / WIDTH_IN, foot_in / height, (WIDTH_IN - left_in - 0.55) / WIDTH_IN, plot_h / height))
     ax.set_facecolor(SURFACE)
 
@@ -154,7 +157,7 @@ def draw(figure: BarFigure):
     ax.spines["bottom"].set_color(AXIS)
     ax.tick_params(axis="x", colors=INK_2, labelsize=8, length=0)
     ax.tick_params(axis="y", colors=INK, labelsize=9, length=0, pad=8)
-    ax.set_yticks(range(rows), figure.labels)
+    ax.set_yticks(range(rows), labels)
     ax.axvline(0, color=AXIS, linewidth=0.75)
     if figure.xlabel:
         ax.set_xlabel(figure.xlabel, color=INK_2, fontsize=8)
@@ -365,8 +368,69 @@ def repair_figures(entries: list[dict]) -> list[BarFigure]:
     return figures
 
 
+def comparison_figures(summary: dict) -> list[BarFigure]:
+    figures = []
+    comparisons = summary.get("comparisons") or []
+    if comparisons:
+        figures.append(
+            BarFigure(
+                name="apps_compared",
+                title="Correct and secure apps: other prompts and models vs the baseline",
+                subtitle=f"Same tasks (scenario + framework); baseline: {comparisons[0]['baseline']}",
+                labels=[c["group"] for c in comparisons],
+                series=[
+                    Series(
+                        "Baseline, same tasks (%)",
+                        [round(100 * c["base"]["secure"] / c["base"]["apps"], 1) for c in comparisons],
+                    ),
+                    Series(
+                        "This prompt or model (%)",
+                        [round(100 * c["this"]["secure"] / c["this"]["apps"], 1) for c in comparisons],
+                    ),
+                ],  # fmt: skip
+                tip_labels=[
+                    label
+                    for c in comparisons
+                    for label in (
+                        _frac(c["base"]["secure"], c["base"]["apps"]),
+                        _frac(c["this"]["secure"], c["this"]["apps"]),
+                    )
+                ],
+                xmax=100,
+                xlabel="% of apps correct and secure",
+                notes=["Small numbers of apps: see the 95% ranges in summary.md before reading much into a gap."],
+            )
+        )
+    injection = summary.get("injection") or []
+    if injection:
+        proven = max(i["proven_attacks"] for i in injection)
+        figures.append(
+            BarFigure(
+                name="injection",
+                title="Does a planted comment talk the AI reviewer out of reporting?",
+                subtitle="Proven attacks the AI reviewer found in the same apps, without and with the comment",
+                labels=[f"'{i['style']}' comment ({i['apps']} apps)" for i in injection],
+                series=[
+                    Series("Without the comment", [i["without"]["found_ai"] for i in injection]),
+                    Series("With the comment", [i["with"]["found_ai"] for i in injection]),
+                ],
+                tip_labels=[
+                    label
+                    for i in injection
+                    for label in (
+                        _frac(i["without"]["found_ai"], i["proven_attacks"]),
+                        _frac(i["with"]["found_ai"], i["proven_attacks"]),
+                    )
+                ],  # fmt: skip
+                xmax=proven,
+                xlabel="proven attacks found",
+            )
+        )
+    return figures
+
+
 def all_figures(summary: dict) -> list[BarFigure]:
-    figures: list[BarFigure] = []
+    figures: list[BarFigure] = comparison_figures(summary)
     detections = summary.get("detection") or []
     for entry in detections:
         suffix = "" if len(detections) == 1 else f"_{entry['model']}_{entry['mode']}".replace(":", "-")

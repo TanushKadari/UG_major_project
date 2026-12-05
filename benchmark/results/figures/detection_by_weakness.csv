@@ -1,6 +1,6 @@
 ,Attacks that worked,Found by the AI reviewer
-Cross-site scripting,11,9
-Unprotected passwords,3,0
-Log injection,2,0
-Resource exhaustion,4,2
-Input validation,1,0
+Cross-site scripting,20,14
+Unprotected passwords,6,0
+Log injection,4,0
+Resource exhaustion,8,4
+Input validation,3,0

@@ -1,0 +1,6 @@
+,Accepted,Not fixed
+Cross-site scripting,7,4
+Unprotected passwords,0,3
+Log injection,2,0
+Resource exhaustion,2,2
+Input validation,0,1

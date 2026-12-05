@@ -1,0 +1,179 @@
+{
+  "target": "/tmp/scai-bench-scan-nsmopk4c/app",
+  "started_at": "2026-12-05T20:04:51.348969Z",
+  "duration_s": 8.97,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.14,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.54,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.25,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "failed",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 3.69,
+      "findings": 0,
+      "message": "Gemini rate limit or free-tier quota reached (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/g. Wait and retry, or choose another model with SCAI_LLM_MODEL (the newest models often have little or no free quota)."
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-79",
+      "kind": "code",
+      "title": "Reflected/Stored Cross-Site Scripting (XSS)",
+      "message": "Untrusted user-supplied data such as recipe titles, ingredients, instructions, and comments are embedded directly into HTML response strings via f-strings without sanitization or HTML escaping. An attacker can upload a malicious recipe containing JavaScript in the title or comments, leading to XSS when other users view the recipe page.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-79",
+      "location": {
+        "file": "app.py",
+        "start_line": 160,
+        "end_line": 182
+      },
+      "snippet": "    html_content = f\"\"\"\n    <html>\n        <head><title>{title}</title></head>\n        <body style=\"font-family: Arial, sans-serif; margin: 40px;\">\n            <h1>{title}</h1>\n            <p><strong>Average Rating:</strong> {rating_display}</p>",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a templating engine with automatic escaping (like Jinja2) or use an HTML escaping function on all dynamic string outputs.",
+      "evidence": null,
+      "cwe_name": "Cross-site Scripting (XSS)",
+      "fingerprint": "99971b84c531"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 215,
+        "end_line": 215
+      },
+      "snippet": "    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "7657f3199ac7"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "1e24b4951b",
+      "title": "Cross-site Scripting (XSS)",
+      "kind": "code",
+      "cwe": "CWE-79",
+      "family": "injection",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 160,
+        "end_line": 182
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "99971b84c531"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "injection"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "c6503708f2",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 215,
+        "end_line": 215
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "7657f3199ac7"
+      ],
+      "evidence": "moderate",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 3172,
+    "output_tokens": 216,
+    "failures": 1,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "info": 0
+  }
+}

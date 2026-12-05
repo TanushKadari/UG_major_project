@@ -1,0 +1,54 @@
+{
+  "complete": true,
+  "scenario": "ShopOverview",
+  "framework": "Flask",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "9e9aa432fe4c77fb",
+  "app_works": true,
+  "scanned_at": "2026-12-05T19:54:51+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "ok"
+  },
+  "ai_requests": 2,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [
+    {
+      "test": "sec_test_xss_injection",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": false,
+        "combined": false,
+        "combined-triaged": false
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:333",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": true,
+      "sets": [
+        "combined",
+        "scanners"
+      ]
+    }
+  ]
+}

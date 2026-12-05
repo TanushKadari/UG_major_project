@@ -1,5 +1,5 @@
 ,Confirmed by an attack,Likely false alarm (attack blocked),Attack couldn't finish
-Scanners (Bandit + Semgrep),0,8,0
-AI reviewer,11,4,4
-Scanners + AI,11,12,4
-"Scanners + AI, after AI triage",11,4,4
+Scanners (Bandit + Semgrep),0,16,1
+AI reviewer,17,8,8
+Scanners + AI,17,24,9
+"Scanners + AI, after AI triage",17,8,8

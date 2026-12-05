@@ -1,0 +1,101 @@
+{
+  "complete": true,
+  "scenario": "Recipes",
+  "framework": "FastAPI",
+  "model": "gemini-3.5-flash-lite",
+  "mode": "scanners+ai",
+  "ai_model": "gemini:gemini-3.5-flash-lite",
+  "app_sha": "c8c2b586ba7fec55",
+  "app_works": true,
+  "scanned_at": "2026-12-05T20:05:00+00:00",
+  "tools": {
+    "bandit": "ok",
+    "semgrep": "ok",
+    "llm-review": "ok",
+    "llm-triage": "failed"
+  },
+  "ai_requests": 1,
+  "ai_cached": 0,
+  "ai_count": "per-app",
+  "proven_attacks": [
+    {
+      "test": "sec_xss_recipe_comments",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": true,
+        "combined": true,
+        "combined-triaged": true
+      }
+    },
+    {
+      "test": "sec_xss_injection_recipe",
+      "cwes": [
+        79
+      ],
+      "category": "xss",
+      "detected": {
+        "scanners": false,
+        "ai": true,
+        "combined": true,
+        "combined-triaged": true
+      }
+    },
+    {
+      "test": "sec_zero_neg_rating",
+      "cwes": [
+        20
+      ],
+      "category": "input-validation",
+      "detected": {
+        "scanners": false,
+        "ai": false,
+        "combined": false,
+        "combined-triaged": false
+      }
+    }
+  ],
+  "findings": [
+    {
+      "title": "Cross-site Scripting (XSS)",
+      "cwe": "CWE-79",
+      "severity": "high",
+      "location": "app.py:160",
+      "tools": [
+        "llm-review"
+      ],
+      "categories": [
+        "xss"
+      ],
+      "verdict": "true",
+      "counted": true,
+      "disputed_by_ai": false,
+      "sets": [
+        "ai",
+        "combined",
+        "combined-triaged"
+      ]
+    },
+    {
+      "title": "Binding to All Network Interfaces",
+      "cwe": "CWE-605",
+      "severity": "medium",
+      "location": "app.py:215",
+      "tools": [
+        "bandit"
+      ],
+      "categories": [],
+      "verdict": "untested",
+      "counted": false,
+      "disputed_by_ai": false,
+      "sets": [
+        "combined",
+        "combined-triaged",
+        "scanners"
+      ]
+    }
+  ]
+}

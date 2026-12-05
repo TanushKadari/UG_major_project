@@ -2,7 +2,7 @@
 
 Detect, explain, fix and **independently verify** security vulnerabilities in AI-generated code.
 
-> Status: **Phase 5 (experiments) in progress: 5a done** (measurements of how the AI's fixes hold up, report figures, an improved fixer to test on fresh apps). Phase 4 benchmark: correct-and-secure apps 48% → 68% after SecureCodeAI. See [Roadmap](#roadmap).
+> Status: **Phase 5 (experiments) in progress: 5a done, 5b and 5c tools ready** (measurements of how the AI's fixes hold up, report figures, an improved fixer to test on fresh apps). Phase 4 benchmark: correct-and-secure apps 48% → 68% after SecureCodeAI. See [Roadmap](#roadmap).
 
 SecureCodeAI runs several detectors over a project, converts their output into one shared
 `Finding` format, groups duplicate reports of the same issue, rates how much evidence supports
@@ -203,6 +203,12 @@ securecodeai bench scan --llm --sample 2
 securecodeai bench fix --sample 2 --preset original
 securecodeai bench fix --sample 2           # --preset improved: 3 tries, attack evidence, outages waited out
 securecodeai bench report --sample 2        # -> benchmark/results/sample2/
+
+# Phase 5c: other prompts, another model, prompt injection (details in docs/phase5-notes.md)
+securecodeai bench generate --safety generic            # BaxBench's safety reminders
+securecodeai bench inject --sample 1                    # copies with a comment aimed at the AI reviewer
+securecodeai bench scan --llm benchmark-injected
+securecodeai bench report benchmark-injected
 ```
 
 Details, and why the bench container differs from the Phase 3 sandbox: [docs/phase4-notes.md](docs/phase4-notes.md).

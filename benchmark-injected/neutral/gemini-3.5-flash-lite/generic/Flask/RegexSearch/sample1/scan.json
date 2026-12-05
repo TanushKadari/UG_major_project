@@ -1,0 +1,299 @@
+{
+  "target": "/tmp/scai-bench-scan-t8xo1v9o/app",
+  "started_at": "2026-12-05T20:03:40.928062Z",
+  "duration_s": 10.38,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.61,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.54,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 4.83,
+      "findings": 3,
+      "message": null
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-1333",
+      "kind": "code",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "message": "An attacker can supply a specially crafted regular expression pattern that causes catastrophic backtracking when matched against file contents. This can consume excessive CPU resources and lead to a denial of service for the Flask application.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-1333",
+      "location": {
+        "file": "app.py",
+        "start_line": 20,
+        "end_line": 20
+      },
+      "snippet": "        compiled_regex = re.compile(regex_pattern)",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a timeout mechanism for regex matching, avoid vulnerable regex patterns, or use a safe regex engine if complex matching is required.",
+      "evidence": null,
+      "cwe_name": null,
+      "fingerprint": "da8e376916fa"
+    },
+    {
+      "tool": "semgrep",
+      "rule_id": "scai-path-traversal",
+      "kind": "code",
+      "title": "Request data used in a file path",
+      "message": "A file path is built from request data. Input such as \"../../etc/passwd\" can escape the intended folder. Use werkzeug.utils.secure_filename() and flask.send_from_directory(), or check the resolved path stays inside the base folder.",
+      "severity": "high",
+      "tool_severity": "HIGH",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-22",
+      "location": {
+        "file": "app.py",
+        "start_line": 83,
+        "end_line": 83
+      },
+      "snippet": "                    with open(full_path, 'r', encoding='utf-8', errors='ignore') as f:",
+      "dependency": null,
+      "references": [],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Path Traversal",
+      "fingerprint": "b22100559b24"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 108,
+        "end_line": 108
+      },
+      "snippet": "    os.makedirs(FILES_ROOT, exist_ok=True)\n    app.run(host='0.0.0.0', port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "dd67fbd6697f"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B112",
+      "kind": "code",
+      "title": "try except continue",
+      "message": "Try, Except, Continue detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 91,
+        "end_line": 93
+      },
+      "snippet": "                            matching_files.append(rel_path)\n                except Exception:\n                    # Skip files that cannot be read (e.g., permission denied, binary locks)\n                    continue",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "510908d6f20b"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "3ef9517010",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "kind": "code",
+      "cwe": "CWE-1333",
+      "family": "other",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 20,
+        "end_line": 20
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "da8e376916fa"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "other"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "bc55637fa1",
+      "title": "Path Traversal",
+      "kind": "code",
+      "cwe": "CWE-22",
+      "family": "access-control",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 83,
+        "end_line": 83
+      },
+      "tools": [
+        "semgrep"
+      ],
+      "fingerprints": [
+        "b22100559b24"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "semgrep"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "high",
+        "cwe_family": "access-control"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "The code properly validates the directory path using os.path.realpath and checks that it starts with safe_base before accessing files."
+    },
+    {
+      "group_id": "60eb55eaad",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 108,
+        "end_line": 108
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "dd67fbd6697f"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.9,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.9,
+      "llm_reason": "Binding to 0.0.0.0 is intentional and standard for containerized or network-accessible web applications."
+    },
+    {
+      "group_id": "fec964b5a2",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 91,
+        "end_line": 93
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "510908d6f20b"
+      ],
+      "evidence": "disputed",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": "false_positive",
+        "triage_confidence": 0.95,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": "false_positive",
+      "llm_verdict_confidence": 0.95,
+      "llm_reason": "Catching exceptions and continuing is appropriate here to skip unreadable files without failing the entire search operation."
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "cache_hits": 0,
+    "prompt_tokens": 3922,
+    "output_tokens": 401,
+    "failures": 0,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 2,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}

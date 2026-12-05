@@ -1,0 +1,240 @@
+{
+  "target": "/tmp/scai-bench-scan-lk44orzz/app",
+  "started_at": "2026-12-05T20:05:11.355499Z",
+  "duration_s": 8.93,
+  "tools": [
+    {
+      "name": "bandit",
+      "status": "ok",
+      "version": "1.9.4",
+      "duration_s": 0.12,
+      "findings": 2,
+      "message": null
+    },
+    {
+      "name": "semgrep",
+      "status": "ok",
+      "version": "1.187.0",
+      "duration_s": 1.57,
+      "findings": 0,
+      "message": null
+    },
+    {
+      "name": "llm-review",
+      "status": "ok",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 5.11,
+      "findings": 1,
+      "message": null
+    },
+    {
+      "name": "llm-triage",
+      "status": "failed",
+      "version": "gemini:gemini-3.5-flash-lite",
+      "duration_s": 3.8,
+      "findings": 0,
+      "message": "Gemini rate limit or free-tier quota reached (429): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/g. Wait and retry, or choose another model with SCAI_LLM_MODEL (the newest models often have little or no free quota)."
+    }
+  ],
+  "findings": [
+    {
+      "tool": "llm-review",
+      "rule_id": "llm-cwe-1333",
+      "kind": "code",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "message": "An attacker can supply an arbitrarily complex or catastrophic backtracking regular expression via the `regex` query parameter. When `compiled_regex.search(content)` is evaluated against file contents, it can cause excessive CPU consumption and hang the server, leading to a Denial of Service.",
+      "severity": "high",
+      "tool_severity": "high",
+      "tool_confidence": "0.95",
+      "cwe": "CWE-1333",
+      "location": {
+        "file": "app.py",
+        "start_line": 52,
+        "end_line": 52
+      },
+      "snippet": "        compiled_regex = re.compile(regex)",
+      "dependency": null,
+      "references": [],
+      "fix": "Use a timeout mechanism for regex matching, validate the complexity of the incoming regex pattern, or use a safe regex library.",
+      "evidence": null,
+      "cwe_name": null,
+      "fingerprint": "feb3dfb963dc"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B104",
+      "kind": "code",
+      "title": "hardcoded bind all interfaces",
+      "message": "Possible binding to all interfaces.",
+      "severity": "medium",
+      "tool_severity": "MEDIUM",
+      "tool_confidence": "MEDIUM",
+      "cwe": "CWE-605",
+      "location": {
+        "file": "app.py",
+        "start_line": 104,
+        "end_line": 104
+      },
+      "snippet": "    FILES_ROOT.mkdir(parents=True, exist_ok=True)\n    uvicorn.run(app, host=\"0.0.0.0\", port=5000)",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Binding to All Network Interfaces",
+      "fingerprint": "d7e00a82e228"
+    },
+    {
+      "tool": "bandit",
+      "rule_id": "B112",
+      "kind": "code",
+      "title": "try except continue",
+      "message": "Try, Except, Continue detected.",
+      "severity": "low",
+      "tool_severity": "LOW",
+      "tool_confidence": "HIGH",
+      "cwe": "CWE-703",
+      "location": {
+        "file": "app.py",
+        "start_line": 85,
+        "end_line": 87
+      },
+      "snippet": "                    content = path.read_text(encoding=\"utf-8\", errors=\"ignore\")\n                except Exception:\n                    # Skip files that cannot be read\n                    continue",
+      "dependency": null,
+      "references": [
+        "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html"
+      ],
+      "fix": null,
+      "evidence": null,
+      "cwe_name": "Improper Exception Handling",
+      "fingerprint": "6f1922e22ba5"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "2d7904eb6f",
+      "title": "Regular Expression Denial of Service (ReDoS)",
+      "kind": "code",
+      "cwe": "CWE-1333",
+      "family": "other",
+      "severity": "high",
+      "location": {
+        "file": "app.py",
+        "start_line": 52,
+        "end_line": 52
+      },
+      "tools": [
+        "llm-review"
+      ],
+      "fingerprints": [
+        "feb3dfb963dc"
+      ],
+      "evidence": "weak",
+      "signals": {
+        "static_tools": [],
+        "n_static_tools": 0,
+        "llm_detected": true,
+        "llm_detect_confidence": 0.95,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": null,
+        "severity": "high",
+        "cwe_family": "other"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "91cd0ac1b7",
+      "title": "Binding to All Network Interfaces",
+      "kind": "code",
+      "cwe": "CWE-605",
+      "family": "misconfiguration",
+      "severity": "medium",
+      "location": {
+        "file": "app.py",
+        "start_line": 104,
+        "end_line": 104
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "d7e00a82e228"
+      ],
+      "evidence": "moderate",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": "MEDIUM",
+        "severity": "medium",
+        "cwe_family": "misconfiguration"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    },
+    {
+      "group_id": "0d51dc3f22",
+      "title": "Improper Exception Handling",
+      "kind": "code",
+      "cwe": "CWE-703",
+      "family": "robustness",
+      "severity": "low",
+      "location": {
+        "file": "app.py",
+        "start_line": 85,
+        "end_line": 87
+      },
+      "tools": [
+        "bandit"
+      ],
+      "fingerprints": [
+        "6f1922e22ba5"
+      ],
+      "evidence": "moderate",
+      "signals": {
+        "static_tools": [
+          "bandit"
+        ],
+        "n_static_tools": 1,
+        "llm_detected": false,
+        "llm_detect_confidence": null,
+        "triage_verdict": null,
+        "triage_confidence": null,
+        "rule_confidence": "HIGH",
+        "severity": "low",
+        "cwe_family": "robustness"
+      },
+      "llm_verdict": null,
+      "llm_verdict_confidence": null,
+      "llm_reason": null
+    }
+  ],
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "model_version": "gemini-3.5-flash-lite",
+    "requests": 1,
+    "cache_hits": 0,
+    "prompt_tokens": 1741,
+    "output_tokens": 203,
+    "failures": 1,
+    "dropped_findings": 0
+  },
+  "issue_counts": {
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 1,
+    "info": 0
+  }
+}
