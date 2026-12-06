@@ -166,7 +166,8 @@ def llm_check(
     settings = LLMSettings.from_env(model=model, provider=provider)
     settings.cache_dir = None  # always a live request
     console.print(f"Provider: [bold]{settings.provider}[/bold]")
-    model_text = "auto (the best free model that still has quota)" if settings.is_auto else settings.resolved_model
+    order = "quickest" if settings.prefer == "fast" else "most capable"
+    model_text = f"auto ({settings.prefer}: {order} models first)" if settings.is_auto else settings.resolved_model
     console.print(f"Model:    [bold]{model_text}[/bold]")
     if settings.provider == "gemini":
         masked = f"...{settings.api_key[-4:]}" if settings.api_key else "[red]missing[/red]"

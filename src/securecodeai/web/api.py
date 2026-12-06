@@ -74,6 +74,7 @@ def models() -> dict:
         rows = client.status()
         return {
             "auto": True,
+            "prefer": client.prefer,
             "current": client.current or client.first_available(),
             "note": client.discovery_note,
             "models": rows,

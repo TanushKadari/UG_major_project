@@ -130,10 +130,12 @@ def test_requests_are_paced(monkeypatch):
     sleeps = []
     monkeypatch.setattr(time, "sleep", sleeps.append)
     fake = FakeLLMClient({"TEXT": "x"})
-    fake.min_interval = 5.0
-    fake.complete_text("s", "a")
-    fake.complete_text("s", "b")
-    assert sleeps and 4.0 < sleeps[-1] <= 5.0
+    fake.min_interval = 5.0  # 12 requests a minute
+    for i in range(12):
+        fake.complete_text("s", f"q{i}")
+    assert not sleeps  # the minute's allowance goes straight through
+    fake.complete_text("s", "q12")
+    assert len(sleeps) == 1 and 55.0 < sleeps[0] <= 60.0  # the 13th waits for the window
 
 
 def test_is_quota_error():
