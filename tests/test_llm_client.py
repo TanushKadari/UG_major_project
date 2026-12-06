@@ -244,7 +244,7 @@ def test_settings_from_env(monkeypatch, tmp_path):
     for name in ["SCAI_LLM_PROVIDER", "SCAI_LLM_MODEL", "GEMINI_API_KEY", "GOOGLE_API_KEY", "SCAI_LLM_TEMPERATURE"]:
         monkeypatch.delenv(name, raising=False)
     settings = LLMSettings.from_env()
-    assert settings.provider == "gemini" and settings.resolved_model == "gemini-flash-latest"
+    assert settings.provider == "gemini" and settings.resolved_model == "auto"
     client, reason = build_client(settings)
     assert client is None and "GEMINI_API_KEY" in reason
 

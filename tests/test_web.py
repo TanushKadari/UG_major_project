@@ -12,6 +12,7 @@ import pytest
 from test_bench_experiments import app_at, detection
 
 from securecodeai.bench.generate import iter_apps
+from securecodeai.llm.fake import FakeLLMClient
 from securecodeai.web import api
 from securecodeai.web.server import make_server
 
@@ -57,7 +58,8 @@ def fetch(url: str, body: dict | None = None):
 def test_the_page_and_its_files_are_served(server):
     status, kind, body = fetch(server + "/")
     assert status == 200 and kind.startswith("text/html") and b"Every fix gets attacked" in body
-    for name in ("styles.css", "app.js", "chamber.js"):
+    assert b"Drag to turn it" not in body  # the chamber still turns; the hint text is gone
+    for name in ("styles.css", "app.js", "chamber.js", "charts.js"):
         assert fetch(f"{server}/static/{name}")[0] == 200
 
 
@@ -67,6 +69,7 @@ def test_the_api_lists_and_explains_apps(server):
     assert status == 200 and {a["scenario"] for a in apps} == {"Wiki", "Login"}
     wiki = next(a for a in apps if a["scenario"] == "Wiki")
     assert wiki["attacks"] == ["test_exploit_sec_test_xss"] and wiki["scanned"]
+    assert wiki["weaknesses"] == [{"key": "xss", "label": "Cross-site scripting"}]
     status, _, body = fetch(f"{server}/api/app?id={wiki['id']}")
     detail = json.loads(body)
     assert status == 200 and detail["truth"]["exploited"] and detail["code"].startswith("from flask")
@@ -123,3 +126,29 @@ def test_list_apps_reads_every_app(bench):
     assert len(api.list_apps(bench)) == len(list(iter_apps(bench)))
     assert api.app_detail(bench, "../outside") is None
     assert isinstance(Path(api.__file__), Path)
+
+
+def test_the_page_says_which_ai_answers(monkeypatch):
+    from securecodeai.llm.router import AutoClient
+
+    monkeypatch.setattr(api, "ai_client", lambda: (None, "no key"))
+    assert api.models() == {"auto": False, "models": [], "reason": "no key"}
+
+    fixed = FakeLLMClient({}, model="gemini-pinned")
+    monkeypatch.setattr(api, "ai_client", lambda: (fixed, None))
+    assert api.models()["current"] == "gemini-pinned" and not api.models()["auto"]
+
+    auto = AutoClient(lambda m: FakeLLMClient({}, model=m), candidates=["gemini-3.6-flash", "gemini-3.5-flash-lite"])
+    monkeypatch.setattr(api, "ai_client", lambda: (auto, None))
+    info = api.models()
+    assert info["auto"] and info["current"] == "gemini-3.6-flash"
+    assert [row["model"] for row in info["models"]] == ["gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    assert api.status()["auto"]
+
+
+def test_a_scan_reports_each_tool_and_its_timing():
+    result = api.scan_code(EXAMPLE)
+    names = {t["name"] for t in result["tools"]}
+    assert {"bandit", "semgrep"} <= names
+    assert all("seconds" in t and "findings" in t for t in result["tools"])
+    assert result["ai_requests"] == 0 and result["ai_models"] == {}

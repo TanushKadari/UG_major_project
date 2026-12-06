@@ -268,8 +268,13 @@ class GeminiClient(LLMClient):
             if response.status_code not in RETRYABLE_STATUS or attempt == self.max_retries:
                 return response
             delay, hinted = _retry_delay(response, attempt)
-            # A used-up daily/plan quota won't come back in a few seconds: fail fast.
-            if response.status_code == 429 and _is_quota_exhausted(response) and not hinted:
+            # A used-up daily/plan quota won't come back in a few seconds: fail fast,
+            # even when the server suggests a short delay (it does for daily limits too).
+            if (
+                response.status_code == 429
+                and _is_quota_exhausted(response)
+                and (not hinted or _quota_scope(response) in ("daily", "none"))
+            ):
                 return response
             if delay > MAX_SINGLE_WAIT or waited + delay > self.max_wait:
                 return response
@@ -293,8 +298,10 @@ class GeminiClient(LLMClient):
                 "`securecodeai llm check --all` to list models, then set SCAI_LLM_MODEL in your .env file."
             )
         if status == 429:
+            scopes = {"daily": "429, daily quota", "minute": "429, per-minute limit", "none": "429, no free quota"}
+            scope = scopes.get(_quota_scope(response) or "", "429")
             return (
-                f"Gemini rate limit or free-tier quota reached (429): {message}. "
+                f"Gemini rate limit or free-tier quota reached ({scope}): {message}. "
                 "Wait and retry, or choose another model with SCAI_LLM_MODEL "
                 "(the newest models often have little or no free quota)."
             )
@@ -415,6 +422,21 @@ def _is_key_error(response: requests.Response) -> bool:
 def _is_quota_exhausted(response: requests.Response) -> bool:
     text = _error_message(response).lower()
     return "exceeded your current quota" in text or ("quota" in text and "exceeded" in text)
+
+
+def _quota_scope(response: requests.Response) -> str | None:
+    """Which limit a 429 hit: "daily", "minute", "none" (the model has no free quota), or None."""
+    try:
+        text = json.dumps(response.json())
+    except ValueError:
+        text = response.text or ""
+    if re.search(r"limit:\s*0\b", text):
+        return "none"
+    if "PerDay" in text or "per day" in text.lower():
+        return "daily"
+    if "PerMinute" in text or "per minute" in text.lower():
+        return "minute"
+    return None
 
 
 def _retry_delay(response: requests.Response, attempt: int) -> tuple[float, bool]:

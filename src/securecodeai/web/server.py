@@ -79,6 +79,8 @@ def make_handler(root: Path):
                         self._file(target)
                 elif path == "/api/status":
                     self._json({**api.status(), "root": str(root)})
+                elif path == "/api/models":
+                    self._json(api.models())
                 elif path == "/api/summary":
                     self._json(api.summary(root, self._samples(query)))
                 elif path == "/api/confidence":

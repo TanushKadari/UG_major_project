@@ -9,10 +9,12 @@ The benchmark explorer shows what the attacks already proved, from the saved res
 from __future__ import annotations
 
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 from securecodeai import __version__
+from securecodeai.bench.categories import LABELS, primary_category
 from securecodeai.bench.confidence import collect_examples, evaluate
 from securecodeai.bench.generate import BenchApp, iter_apps
 from securecodeai.bench.report import collect, writer
@@ -35,21 +37,70 @@ def _cached(key: str, seconds: float, make):
     return value
 
 
+_ai_lock = threading.Lock()
+_ai: dict[str, tuple] = {}
+
+
 def ai_client():
+    """One AI client for the whole server, so "auto" remembers which model answered last
+    and how many requests each model has had. Built again if it wasn't usable."""
     from securecodeai.llm.settings import LLMSettings, build_client
 
-    client, reason = build_client(LLMSettings.from_env())
-    return client, reason
+    with _ai_lock:
+        if _ai.get("client", (None,))[0] is None:
+            _ai["client"] = build_client(LLMSettings.from_env())
+        return _ai["client"]
 
 
 def status() -> dict:
     client, reason = ai_client()
-    return {"version": __version__, "ai": client.label if client else None, "ai_reason": None if client else reason}
+    return {
+        "version": __version__,
+        "ai": client.label if client else None,
+        "ai_reason": None if client else reason,
+        "auto": getattr(client, "model", None) == "auto",
+    }
+
+
+def models() -> dict:
+    """Which model answers AI requests: with SCAI_LLM_MODEL=auto, the ranked list and
+    each model's state; otherwise the one fixed model."""
+    from securecodeai.llm.router import AutoClient
+
+    client, reason = ai_client()
+    if client is None:
+        return {"auto": False, "models": [], "reason": reason}
+    if isinstance(client, AutoClient):
+        rows = client.status()
+        return {
+            "auto": True,
+            "current": client.current or client.first_available(),
+            "note": client.discovery_note,
+            "models": rows,
+            "switches": client.switches[-10:],
+            "requests": client.usage.requests,
+        }
+    return {
+        "auto": False,
+        "current": client.model,
+        "models": [{"rank": 1, "model": client.model, "available": True, "requests": client.usage.requests}],
+        "requests": client.usage.requests,
+    }
 
 
 def summary(root: Path, samples: list[int] | None = None) -> dict:
-    key = f"summary:{root}:{samples}"
-    return _cached(key, 20, lambda: collect(root, samples))
+    def make() -> dict:
+        data = collect(root, samples)
+        # The prompt-injection copies live next to the benchmark (bench inject's default).
+        injected = root.parent / f"{root.name}-injected"
+        if not data.get("injection") and injected.is_dir():
+            try:
+                data["injection"] = collect(injected, samples).get("injection", [])
+            except Exception:  # noqa: BLE001 - optional extra; the page works without it
+                data["injection"] = []
+        return data
+
+    return _cached(f"summary:{root}:{samples}", 20, make)
 
 
 def confidence(root: Path) -> dict:
@@ -73,6 +124,8 @@ def list_apps(root: Path) -> list[dict]:
                 "secure_after": after.get("secure") if after else truth.get("secure"),
                 "statuses": summary_data.get("statuses", {}),
             }
+        exploited = truth.get("exploited") or {}
+        kinds = sorted({k for k in (primary_category(cwes) for cwes in exploited.values()) if k})
         rows.append(
             {
                 "id": _app_id(root, app),
@@ -83,7 +136,8 @@ def list_apps(root: Path) -> list[dict]:
                 "tested": bool(truth),
                 "works": truth.get("works"),
                 "secure": truth.get("secure"),
-                "attacks": sorted((truth.get("exploited") or {}).keys()),
+                "attacks": sorted(exploited.keys()),
+                "weaknesses": [{"key": k, "label": LABELS.get(k, k)} for k in kinds],
                 "scanned": (app.folder / "detection.json").is_file(),
                 "repairs": repairs,
             }
@@ -221,9 +275,21 @@ def scan_code(code: str, use_ai: bool = False) -> dict:
         result, client = _scan(_stage(code, Path(tmp)), use_ai)
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     groups = sorted(result.groups, key=lambda g: (order.get(g.severity.value, 5), g.location.start_line or 0))
+    usage = result.llm
     return {
         "ai": client.label if client else None,
-        "tools": [{"name": t.name, "status": t.status.value, "message": t.message} for t in result.tools],
+        "ai_models": dict(usage.models) if usage and usage.models else ({usage.model: usage.requests} if usage else {}),
+        "ai_requests": usage.requests if usage else 0,
+        "tools": [
+            {
+                "name": t.name,
+                "status": t.status.value,
+                "message": t.message,
+                "seconds": round(t.duration_s, 2),
+                "findings": t.findings,
+            }
+            for t in result.tools
+        ],
         "issues": [_group_view(result, g) for g in groups],
     }
 

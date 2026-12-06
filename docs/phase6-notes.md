@@ -40,3 +40,59 @@ drawer closes with Escape, and the page works down to phone width.
   never execute it. The benchmark explorer shows saved results; it starts no containers.
 * Built on Python's own `http.server`, not FastAPI: current FastAPI releases need a newer
   `opentelemetry-api` than Semgrep allows, and installing it would break the scanner.
+
+
+## Version 0.6.0a2: a richer page and automatic model choice
+
+Asked for after the first demo: drop the "Drag to turn it" label (dragging still works), use the
+best free model all the time instead of one fixed model, more useful statistics, and a more
+interactive page.
+
+### Automatic model choice (`llm/router.py`)
+
+`SCAI_LLM_MODEL=auto` is now the default. `AutoClient` ranks the models the key can use (newer
+and bigger first, stable before preview; `SCAI_LLM_MODELS` overrides the order), sends each
+request to the best one that is available, and falls through to the next when one fails with a
+used-up daily quota, no free quota, "not offered to this key" (rested until the reset or for a
+day) or a per-minute limit / overload (rested for 90 seconds or 2 minutes). Problems another
+model can't fix (no network, unusable output) are reported straight away. Rest periods are saved
+in `.scai_cache/model_status.json`. Usage adds up across models, with `usage.models` counting
+requests per model (shown in scan reports and on the page).
+
+Benchmark commands (`bench generate`, `bench scan --llm`, `bench fix`) never use auto: they keep
+`EXPERIMENT_MODEL` (`gemini-3.5-flash-lite`) unless `--llm-model` says otherwise, so new runs
+stay comparable with every saved result. The Gemini client now also fails fast on a daily
+quota even when the server suggests a short retry delay, and says in the error which limit it
+hit (daily, per-minute, or no free quota).
+
+### Page changes
+
+* **Model popover** (the AI pill in the top bar): auto or fixed, the ranked models, which one
+  answered last or answers next, which are resting and until when, requests per model.
+* **Scanner:** a five-stage tracker (Bandit, Semgrep, AI reviewer, triage, evidence) that runs
+  while the scan does and then shows each tool's findings and time; severity filter chips;
+  issue lines marked in the editor's gutter (select an issue or a marker to jump to the line);
+  each issue says why it got its evidence level; Ctrl+Enter scans; the fix result shows the
+  five gates as a rail and offers copy and download of the fixed file.
+* **Benchmark map:** every app as a coloured square inside its task's tile (secure as written,
+  made secure by a fix, still attackable, doesn't fully work; each with a symbol, not only a
+  colour), switchable between writers (main runs, safety reminders, gemini-3.6-flash), with
+  search, sample, framework and weakness filters, an outcome legend that highlights, hover
+  details, and a sortable table view.
+* **Results:** the static PNG figures were replaced by interactive SVG charts drawn from
+  `summary.json`: who found the proven weaknesses, what the findings turned out to be, a funnel
+  of fix attempts showing where the static verification gap opens (switch original/improved),
+  a weakness-by-weakness heat table (select a row to see those apps on the map), correct and
+  secure before and after with 95% ranges, prompts and models on the same tasks, the
+  prompt-injection test (four measures), and a reliability diagram for the confidence scores.
+  A scope switch (all apps, sample 1, sample 2) redraws every chart and number together. Every
+  mark has a tooltip on hover and keyboard focus, and every chart has a "Show the numbers"
+  table. The report figures are still downloadable (PNG, SVG, CSV).
+* **Fixes:** the hero's floor light made the page scroll sideways (it reached 40% of the
+  window past the edge); `hidden` buttons stayed visible because `.btn` set `display`; the code
+  editor scrolled separately from its line numbers once the code was longer than the box.
+
+Charts follow the project's data-visualisation rules: the validated palette (blue, orange, aqua;
+the two lighter colours carry value labels because they are under 3:1 on white), one axis per
+chart, 4px rounded bar ends, value labels, legends for two or more series, and labels set with
+`textContent`. On screens narrower than 520px each label moves above its bar.

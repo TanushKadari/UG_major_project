@@ -83,13 +83,25 @@ securecodeai scan tests/fixtures/safe_flask_app             # same features, wri
    ```bash
    securecodeai llm check
    ```
-   This lists the models your key can use (`--all` shows every one) and sends one tiny test
-   request. Test another model with `securecodeai llm check --model <name>`; when one works, add
-   `SCAI_LLM_MODEL=<name>` to `.env`.
+   With `SCAI_LLM_MODEL=auto` (the default) this shows the models your key can use, best first,
+   and which one answered the test request. Test one model with `securecodeai llm check --model <name>`.
 
-   The newest models are often overloaded (**503**) or have little or no free quota (**429**).
-   In our first tests (December 2026), `gemini-3.5-flash-lite` worked reliably on the free tier.
-   Pin an exact model name rather than a `-latest` alias, so results stay comparable.
+### Which model answers: `auto`
+`SCAI_LLM_MODEL=auto` always uses the best free model that still has quota:
+
+1. It asks Gemini which models your key can use (a free listing call) and ranks the general
+   text models: newer and bigger first (`pro` > `flash` > `flash-lite`), stable before preview.
+   `SCAI_LLM_MODELS=a,b,c` sets your own order instead.
+2. Each request goes to the best model that is available, paced to that model's free-tier speed.
+3. When a model's daily quota runs out (or it has no free quota, or isn't offered to your key),
+   it rests until the quotas reset at midnight Pacific time (1:30 PM in India) and the next model
+   answers. A per-minute limit or an overloaded model rests it for a couple of minutes. This is
+   remembered in `.scai_cache/model_status.json`, so the next run skips models that are out today.
+
+Scan reports and the demo page show which model answered each request. **Benchmark commands
+never switch models halfway** (that would mix models in one experiment): with `auto` they use
+`gemini-3.5-flash-lite`, the model every benchmark result was produced with, unless you pass
+`--llm-model`. Put a model name in `SCAI_LLM_MODEL` to fix one model everywhere.
 
 ### Using it
 ```bash
@@ -206,7 +218,8 @@ securecodeai bench report --sample 2        # -> benchmark/results/sample2/
 
 securecodeai bench confidence              # 5d: learned confidence score for findings, tested per app
 
-# Phase 6: the demo page (http://localhost:8765)
+# Phase 6: the demo page (http://localhost:8765): scanner with a live stage tracker and
+# line markers, one-click AI fixes, a map of every benchmark app, interactive charts
 securecodeai serve
 
 # Phase 5c: other prompts, another model, prompt injection (details in docs/phase5-notes.md)
@@ -258,12 +271,12 @@ src/securecodeai/
   cli.py             `securecodeai` command (scan, fix, tools, llm check, sandbox, bench)
   requirements.py    requirements*.txt parsing
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
-  llm/               LLM clients (Gemini, Ollama), prompts, schemas, cache, settings
+  llm/               LLM clients (Gemini, Ollama), auto model choice (router.py), prompts, schemas, cache, settings
   fixing/            Phase 3: fixers, edits, sandbox, gates, pipeline, output
   bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth,
                      scan scoring (evaluate, categories), fixing (repair), report, charts,
                      prompt injection (inject), confidence model (confidence)
-  web/               Phase 6: demo page server (stdlib http.server), API, static page
+  web/               Phase 6: demo page server (stdlib http.server), API, static page + charts
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names; sandbox/ = Dockerfile + isolation probe;
                      baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest
@@ -332,7 +345,7 @@ ruff check src tests && ruff format src tests
 | 3 | Docker sandbox, fix generator, verification gates | done |
 | 4 | Benchmark: BaxBench scenarios, app generation, scan scoring, attack-verified fixing | done |
 | 5 | Experiments: detection, repair reliability, model comparison, calibrated confidence | done (5c runs on K's laptop) |
-| 6 | Demo page (`securecodeai serve`), report | demo done; report in progress |
+| 6 | Demo page (`securecodeai serve`), report; auto model selection | done |
 
 ## Safety
 
