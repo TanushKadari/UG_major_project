@@ -305,3 +305,15 @@ def test_unavailable_model_shows_googles_reason():
     client = GeminiClient(api_key="k", model="old-model", session=FakeSession([gone]))
     with pytest.raises(LLMError, match="no longer available to new users"):
         client.complete_json("s", "u", PingResponse)
+
+
+def test_pacing_lets_a_few_requests_through_then_waits(monkeypatch):
+    """A rolling minute: 12 requests a minute may go out together; the 13th waits."""
+    waits = []
+    monkeypatch.setattr(client_module.time, "sleep", waits.append)
+    replies = [gemini_reply('{"status": "ok"}') for _ in range(13)]
+    client = GeminiClient(api_key="k", model="m", session=FakeSession(replies))
+    client.min_interval = 60 / 12
+    for i in range(13):
+        client.complete_json("s", f"u{i}", PingResponse)
+    assert len(waits) == 1 and 55 < waits[0] <= 60

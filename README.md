@@ -83,16 +83,20 @@ securecodeai scan tests/fixtures/safe_flask_app             # same features, wri
    ```bash
    securecodeai llm check
    ```
-   With `SCAI_LLM_MODEL=auto` (the default) this shows the models your key can use, best first,
+   With `SCAI_LLM_MODEL=auto` (the default) this shows the models your key can use, in the order auto tries them,
    and which one answered the test request. Test one model with `securecodeai llm check --model <name>`.
 
 ### Which model answers: `auto`
-`SCAI_LLM_MODEL=auto` always uses the best free model that still has quota:
+`SCAI_LLM_MODEL=auto` always uses a free model that still has quota:
 
 1. It asks Gemini which models your key can use (a free listing call) and ranks the general
-   text models: newer and bigger first (`pro` > `flash` > `flash-lite`), stable before preview.
-   `SCAI_LLM_MODELS=a,b,c` sets your own order instead.
-2. Each request goes to the best model that is available, paced to that model's free-tier speed.
+   text models. By default (`SCAI_LLM_AUTO=fast`) the quickest come first: `flash-lite`, then
+   `flash`, then `pro`, newest and stable first within each, so a scan comes back in seconds.
+   `SCAI_LLM_AUTO=best` puts the most capable first instead (`pro` > `flash` > `flash-lite`);
+   it is slower and `pro` has very little free quota. `SCAI_LLM_MODELS=a,b,c` sets your own order.
+2. Each request goes to the first model that is available, paced to that model's free-tier
+   speed. Pacing counts requests per rolling minute, so the few requests one scan makes
+   (review, then triage) go straight through instead of waiting for each other.
 3. When a model's daily quota runs out (or it has no free quota, or isn't offered to your key),
    it rests until the quotas reset at midnight Pacific time (1:30 PM in India) and the next model
    answers. A per-minute limit or an overloaded model rests it for a couple of minutes. This is

@@ -1,4 +1,4 @@
-"""SCAI_LLM_MODEL=auto: the best free model that still has quota answers each request."""
+"""SCAI_LLM_MODEL=auto: a free model that still has quota answers each request."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def ask(client: AutoClient) -> PingResponse:
     return client.complete_json("system", "user", PingResponse)
 
 
-def test_models_are_ranked_newest_and_biggest_first_without_specialised_ones():
+def test_models_are_ranked_most_capable_first_with_best():
     names = [
         "models/gemini-3.5-flash-lite",
         "gemini-3.6-flash",
@@ -58,12 +58,22 @@ def test_models_are_ranked_newest_and_biggest_first_without_specialised_ones():
         "gemma-3-27b-it",
         "text-embedding-005",
     ]
-    assert rank_models(names) == [
+    assert rank_models(names, "best") == [
         "gemini-3.6-pro-preview",
         "gemini-3.6-flash",
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash-001",
+    ]
+
+
+def test_by_default_the_quickest_models_come_first():
+    names = ["gemini-3.6-pro-preview", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash-lite-preview"]
+    assert rank_models(names) == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.6-flash-lite-preview",
+        "gemini-3.6-flash",
+        "gemini-3.6-pro-preview",
     ]
 
 
@@ -181,3 +191,11 @@ def test_auto_is_the_default_and_benchmarks_keep_the_experiment_model(monkeypatc
     assert pinned.resolved_model == EXPERIMENT_MODEL and note
     chosen, note = bench_settings(model="gemini-3.6-flash")
     assert chosen.resolved_model == "gemini-3.6-flash" and note is None
+
+
+def test_auto_preference_comes_from_the_environment(monkeypatch):
+    from securecodeai.llm.settings import LLMSettings
+
+    for value, expected in (("best", "best"), ("BEST", "best"), ("fast", "fast"), ("quick", "fast"), ("", "fast")):
+        monkeypatch.setenv("SCAI_LLM_AUTO", value)
+        assert LLMSettings.from_env().prefer == expected

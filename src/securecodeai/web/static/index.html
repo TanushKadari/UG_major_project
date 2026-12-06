@@ -39,7 +39,7 @@
         </div>
         <p class="model__note" id="model-note"></p>
         <ol class="model__list" id="model-list"></ol>
-        <p class="model__foot">Set <code>SCAI_LLM_MODEL=auto</code> in <code>.env</code> to always use the best free model that still has quota, or a model name to fix one. Benchmark runs always keep one model.</p>
+        <p class="model__foot"><code>SCAI_LLM_MODEL=auto</code> in <code>.env</code> uses a free model that still has quota and moves on when one runs out: <code>SCAI_LLM_AUTO=fast</code> (default) tries the quick models first, <code>best</code> the most capable. Or put one model name. Benchmark runs always keep one model.</p>
       </div>
     </div>
   </div>
@@ -82,6 +82,7 @@
           <button class="btn btn--small btn--ghost" type="button" id="load-example">Load an example</button>
           <button class="btn btn--small btn--primary" type="button" id="scan-btn" aria-keyshortcuts="Control+Enter">Scan <kbd>Ctrl ↵</kbd></button>
         </div>
+        <p class="editor__note" id="example-name" aria-live="polite">Each click on "Load an example" loads a different vulnerable app.</p>
         <label class="visually-hidden" for="code">Python code to scan</label>
         <div class="editor__body">
           <pre class="editor__gutter" id="gutter" aria-hidden="true">1</pre>

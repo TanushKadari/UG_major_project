@@ -3,9 +3,12 @@
 Set ``SCAI_LLM_MODEL=auto`` (the default when it is unset). Then:
 
 1. **Find the candidates.** Ask Gemini which models your key can use (one listing call,
-   which costs no quota), keep the general text models, and rank them: newer and
-   bigger first (``pro`` > ``flash`` > ``flash-lite`` within a version), stable before
-   preview. ``SCAI_LLM_MODELS=a,b,c`` replaces the ranking with your own list.
+   which costs no quota), keep the general text models, and rank them. The default,
+   ``SCAI_LLM_AUTO=fast``, puts the quick ``flash-lite`` models first (a scan's AI step takes
+   seconds), then ``flash``, then ``pro``, newest first within each. ``SCAI_LLM_AUTO=best``
+   puts the most capable first instead (newer and bigger first; slower: "thinking" models
+   can take half a minute per request). Stable beats preview either way.
+   ``SCAI_LLM_MODELS=a,b,c`` replaces the ranking with your own list.
 2. **Use the best one that is available.** Each request goes to the highest-ranked
    model that hasn't run out.
 3. **Fall through when one runs out.** A used-up daily quota (or a model with no free
@@ -42,12 +45,20 @@ AUTO = "auto"
 # Used when the model list can't be fetched (offline, or the listing call failed).
 # Names that don't exist for your key are skipped automatically (404).
 FALLBACK_ORDER = (
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+)
+FALLBACK_ORDER_BEST = (
     "gemini-3.6-flash",
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
     "gemini-flash-latest",
     "gemini-flash-lite-latest",
 )
+PREFERENCES = ("fast", "best")
 MAX_CANDIDATES = 8
 
 # Specialised models that can't do our job (images, speech, embeddings, ...).
@@ -57,6 +68,7 @@ _SKIP = (
 )  # fmt: skip
 _NAME = re.compile(r"^gemini-(\d+)(?:\.(\d+))?-(pro|flash-lite|flash)(?:-(.*))?$")
 _TIER_BONUS = {"pro": 3, "flash": 0, "flash-lite": -3}
+_TIER_SPEED = {"flash-lite": 0, "flash": 1, "pro": 2}  # lower = quicker answers
 # Requests per minute we pace each kind of model to (a little under the free-tier limits
 # we have seen: flash-lite 15, flash 5).
 _TIER_RPM = {"pro": 2, "flash": 4, "flash-lite": 12}
@@ -86,9 +98,11 @@ def default_rpm(name: str) -> int:
     return _TIER_RPM.get(tier, DEFAULT_RPM) if tier else DEFAULT_RPM
 
 
-def rank_models(names: list[str]) -> list[str]:
-    """Best first. Keeps general Gemini text models only; one name per version and tier
-    (the plain name beats dated snapshots; stable beats preview beats experimental)."""
+def rank_models(names: list[str], prefer: str = "fast") -> list[str]:
+    """Keeps general Gemini text models only, one name per version and tier (the plain name
+    beats dated snapshots; stable beats preview beats experimental), and orders them:
+    "fast" = quickest kind first (flash-lite, flash, pro), newest first within each;
+    "best" = most capable first (newer and bigger first)."""
     best: dict[tuple[int, int, str], tuple[int, str]] = {}
     for raw in names:
         name = raw.removeprefix("models/")
@@ -110,9 +124,11 @@ def rank_models(names: list[str]) -> list[str]:
         if key not in best or stability > best[key][0]:
             best[key] = (stability, name)
 
-    def score(item: tuple[tuple[int, int, str], tuple[int, str]]) -> tuple[int, int]:
+    def score(item: tuple[tuple[int, int, str], tuple[int, str]]) -> tuple[int, ...]:
         (major, minor, tier), (stability, _) = item
-        return (major * 10 + minor + _TIER_BONUS[tier], stability)
+        if prefer == "best":
+            return (major * 10 + minor + _TIER_BONUS[tier], stability)
+        return (-_TIER_SPEED[tier], stability, major * 10 + minor)
 
     ordered = sorted(best.items(), key=score, reverse=True)
     return [name for _, (_, name) in ordered][:MAX_CANDIDATES]
@@ -218,6 +234,7 @@ class AutoClient(LLMClient):
         book: ModelBook | None = None,
         rpm_override: int | None = None,
         clock: Callable[[], datetime] | None = None,
+        prefer: str = "fast",
     ) -> None:
         super().__init__(AUTO)
         self.provider = provider  # type: ignore[misc]
@@ -231,6 +248,7 @@ class AutoClient(LLMClient):
         self.book = book or ModelBook(None)
         self.rpm_override = rpm_override
         self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.prefer = prefer if prefer in PREFERENCES else "fast"
         self.current: str | None = None
         self.switches: list[dict] = []
 
@@ -245,14 +263,15 @@ class AutoClient(LLMClient):
                 found: list[str] = []
                 if self._discover is not None:
                     try:
-                        found = rank_models(self._discover())
+                        found = rank_models(self._discover(), self.prefer)
                     except (LLMError, NotImplementedError, OSError, ValueError) as exc:
                         self.discovery_note = f"couldn't list models ({str(exc)[:80]}); using the built-in order"
+                order = "fastest first" if self.prefer == "fast" else "most capable first"
                 if found:
                     self._candidates = found
-                    self.discovery_note = self.discovery_note or "models your key can use, best first"
+                    self.discovery_note = self.discovery_note or f"models your key can use, {order}"
                 else:
-                    self._candidates = list(FALLBACK_ORDER)
+                    self._candidates = list(FALLBACK_ORDER if self.prefer == "fast" else FALLBACK_ORDER_BEST)
                     self.discovery_note = self.discovery_note or "built-in order"
         return self._candidates
 
@@ -274,7 +293,7 @@ class AutoClient(LLMClient):
         return next((m for m in self.candidates() if self.book.available(m, now)), None)
 
     def status(self) -> list[dict]:
-        """Every candidate, best first, with whether it can be used now (for `llm check`
+        """Every candidate, in the order auto tries them, with whether it can be used now (for `llm check`
         and the demo page)."""
         now = self.clock()
         rows = []

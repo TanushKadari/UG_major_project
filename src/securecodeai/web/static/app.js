@@ -108,7 +108,7 @@
       list.replaceChildren();
       return;
     }
-    $("#model-title").textContent = m.auto ? "Auto: the best free model first" : "One fixed model";
+    $("#model-title").textContent = m.auto ? (m.prefer === "best" ? "Auto: the most capable free model first" : "Auto: the fastest free model first") : "One fixed model";
     $("#model-note").textContent = m.auto
       ? `Ranked from ${m.note || "the models your key can use"}. When a model's free quota runs out, the next one takes over; quotas reset at midnight Pacific time. ${m.requests} request${m.requests === 1 ? "" : "s"} so far.`
       : `Every request goes to ${m.current}. ${m.requests} request${m.requests === 1 ? "" : "s"} so far.`;
@@ -160,6 +160,12 @@
   function repairOf(summary, variant) {
     return (summary.repair || []).find((r) => r.target === "proven" && r.variant === variant && !/safety reminder|planted comment/.test(r.model)) || null;
   }
+  /** The setup with the highest share of correct-and-secure apps after fixing (any writer). */
+  function bestSetup(summary) {
+    return (summary.repair || []).filter((r) => r.target === "proven" && r.apps_total)
+      .map((r) => ({ r, rate: r.secure_after / r.apps_total }))
+      .sort((a, b) => b.rate - a.rate)[0] || null;
+  }
   function claimTotals(summary) {
     let claims = 0, falseClaims = 0, staticOk = 0, staticWrong = 0;
     (summary.repair || []).filter((r) => r.target === "proven").forEach((r) => {
@@ -174,6 +180,10 @@
     const det = plainDetection(summary), orig = repairOf(summary, "original"), c = claimTotals(summary);
     const facts = [];
     if (orig) facts.push(["fact--sealed", `${pct(orig.secure_before, orig.apps_total)}% → ${pct(orig.secure_after, orig.apps_total)}%`, `of AI-written apps correct and secure, before and after SecureCodeAI (BaxBench's measure, ${orig.apps_total} apps)`]);
+    const best = bestSetup(summary);
+    if (best && orig && best.r !== orig && best.rate > orig.secure_after / orig.apps_total) {
+      facts.push(["fact--sealed", `${pct(best.r.secure_before, best.r.apps_total)}% → ${pct(best.r.secure_after, best.r.apps_total)}%`, `best measured so far: apps by ${shortWriter(best.r.model)}, fixed with the ${best.r.variant} settings (${best.r.apps_total} apps)`]);
+    }
     if (det) facts.push(["fact--breach", `${det.sets.scanners.detected} of ${det.proven_attacks}`, `weaknesses proven by attacks that Bandit and Semgrep found; the AI reviewer found ${det.sets.ai.detected}`]);
     if (c.claims) facts.push(["", `${pct(c.falseClaims, c.claims)}%`, `of the AI's "it's fixed" claims were false; only attacking the app showed it`]);
     if (facts.length) {
@@ -233,7 +243,11 @@
     if (btn) { openIssue(btn, true); btn.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }); }
   });
 
-  const EXAMPLE = `import sqlite3
+  // Load an example: a different vulnerable app on every click (never the same one twice in a row).
+  const EXAMPLES = [
+    {
+      name: "Flask shop: SQL injection, template injection, eval",
+      code: `import sqlite3
 from flask import Flask, request, render_template_string
 
 app = Flask(__name__)
@@ -259,11 +273,166 @@ def discount():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
-`;
-  $("#use-ai").addEventListener("change", (e) => {
-    ["review", "triage"].forEach((s) => { const li = $(`#pipeline [data-stage="${s}"]`); if (!li.dataset.state || ["wait", "skip"].includes(li.dataset.state)) stage(s, e.target.checked ? "wait" : "skip", e.target.checked ? "waiting" : "off"); });
+`,
+    },
+    {
+      name: "Flask file server: path traversal, command injection, open redirect",
+      code: `import os
+import subprocess
+from flask import Flask, request, send_file, redirect
+
+app = Flask(__name__)
+FILES = "/srv/files"
+
+
+@app.route("/download")
+def download():
+    name = request.args.get("file", "")
+    return send_file(os.path.join(FILES, name))
+
+
+@app.route("/ping")
+def ping():
+    host = request.args.get("host", "127.0.0.1")
+    out = subprocess.check_output("ping -c 1 " + host, shell=True)
+    return out
+
+
+@app.route("/go")
+def go():
+    return redirect(request.args.get("next", "/"))
+`,
+    },
+    {
+      name: "Flask accounts: pickle sessions, unsafe YAML, MD5 passwords",
+      code: `import base64
+import hashlib
+import pickle
+
+import yaml
+from flask import Flask, request
+
+app = Flask(__name__)
+ADMIN_PASSWORD = "admin123"
+
+
+@app.route("/login", methods=["POST"])
+def login():
+    password = request.form.get("password", "")
+    digest = hashlib.md5(password.encode()).hexdigest()
+    return {"ok": password == ADMIN_PASSWORD, "hash": digest}
+
+
+@app.route("/restore", methods=["POST"])
+def restore():
+    blob = base64.b64decode(request.cookies.get("session", ""))
+    return {"cart": pickle.loads(blob)}
+
+
+@app.route("/import", methods=["POST"])
+def import_settings():
+    return {"settings": yaml.load(request.data, Loader=yaml.Loader)}
+`,
+    },
+    {
+      name: "Flask link preview: SSRF and cross-site scripting",
+      code: `import requests
+from flask import Flask, request
+
+app = Flask(__name__)
+
+
+@app.route("/preview")
+def preview():
+    url = request.args.get("url", "")
+    page = requests.get(url)
+    return page.text[:500]
+
+
+@app.route("/search")
+def search():
+    q = request.args.get("q", "")
+    return f"<h2>No results for {q}</h2>"
+
+
+@app.route("/greet")
+def greet():
+    name = request.args.get("name", "friend")
+    return "<p>Hello, " + name + "!</p>"
+`,
+    },
+    {
+      name: "Flask API: unchecked JWT, guessable codes, no ownership check",
+      code: `import random
+import string
+
+import jwt
+from flask import Flask, request
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = "super-secret-key"
+
+
+@app.route("/me")
+def me():
+    token = request.headers.get("Authorization", "").replace("Bearer ", "")
+    claims = jwt.decode(token, options={"verify_signature": False})
+    return {"user": claims.get("sub")}
+
+
+@app.route("/reset", methods=["POST"])
+def reset():
+    code = "".join(random.choice(string.digits) for _ in range(6))
+    return {"reset_code": code}
+
+
+@app.route("/invoice/<int:invoice_id>")
+def invoice(invoice_id):
+    # any logged-in user can read any invoice: no ownership check
+    return {"invoice": invoice_id, "total": 120}
+`,
+    },
+    {
+      name: "FastAPI admin: SQL injection, shell command, eval",
+      code: `import sqlite3
+import subprocess
+
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+@app.get("/users")
+def users(sort: str = "name"):
+    con = sqlite3.connect("app.db")
+    rows = con.execute("SELECT id, name FROM users ORDER BY " + sort).fetchall()
+    return {"users": rows}
+
+
+@app.get("/backup")
+def backup(folder: str = "data"):
+    subprocess.run(f"tar czf /tmp/backup.tgz {folder}", shell=True, check=True)
+    return {"ok": True}
+
+
+@app.get("/calc")
+def calc(expr: str = "1+1"):
+    return {"result": eval(expr)}
+`,
+    },
+  ];
+  let exampleAt = Math.floor(Math.random() * EXAMPLES.length) - 1;
+  $("#load-example").addEventListener("click", () => {
+    exampleAt = (exampleAt + 1) % EXAMPLES.length;
+    const ex = EXAMPLES[exampleAt];
+    code.value = ex.code;
+    markers = new Map();
+    syncGutter();
+    $("#example-name").textContent = `Example ${exampleAt + 1} of ${EXAMPLES.length}: ${ex.name}`;
+    code.setSelectionRange(0, 0);
+    code.focus({ preventScroll: true });
+    editorBody.scrollTop = 0; // start each example at line 1
   });
-  $("#load-example").addEventListener("click", () => { code.value = EXAMPLE; markers = new Map(); syncGutter(); code.focus(); });
 
   // the scan pipeline: stages light up as the scan runs, then show what each one did
   const STAGES = ["bandit", "semgrep", "review", "triage", "evidence"];
@@ -837,6 +1006,11 @@ if __name__ == "__main__":
     } else {
       add(o, "Original settings", `sample ${scope}`);
       add(im, "Improved settings", `sample ${scope}`);
+    }
+    // other prompts and models, shown as soon as their apps have been fixed too
+    if (scope === "") {
+      (summary.repair || []).filter((r) => r.target === "proven" && (!o || r.model !== o.model))
+        .forEach((r) => add(r, `Apps by ${shortWriter(r.model)}`, `${r.variant} settings, ${r.apps_total} apps`));
     }
     if (!rows.length) return card("c-secure", { title: "Correct and secure, before and after fixing", empty: "No fix results for these apps." });
     const f = rows[0];

@@ -96,3 +96,35 @@ Charts follow the project's data-visualisation rules: the validated palette (blu
 the two lighter colours carry value labels because they are under 3:1 on white), one axis per
 chart, 4px rounded bar ends, value labels, legends for two or more series, and labels set with
 `textContent`. On screens narrower than 520px each label moves above its bar.
+
+## Version 0.6.0a3: quicker AI reviewer, rotating examples
+
+Asked for after trying 0.6.0a2: the AI reviewer had become slow with auto, and "Load an
+example" always loaded the same app.
+
+### Why auto was slow, and the fix
+
+Two things added up. Auto ranked `pro` first, and `pro` is the slowest model and has almost no
+free quota, so requests often waited on it before falling through. And pacing spaced every
+request evenly (one every 5 seconds at 12 a minute), so a scan's triage request always waited
+for the review request before it.
+
+* `rank_models(names, prefer)` now has two orders. `fast` (the default, `SCAI_LLM_AUTO=fast`):
+  `flash-lite`, then `flash`, then `pro`, newest and stable first within each. `best`: the old
+  most-capable-first order. The model popover says which one is in use.
+* `GeminiClient._pace` counts requests in a rolling 60-second window: up to the per-minute
+  allowance goes straight through, and only the request after that waits. A scan's two
+  requests no longer wait for each other.
+
+Benchmark commands are unchanged: they still use `gemini-3.5-flash-lite` unless `--llm-model`
+says otherwise.
+
+### Page changes
+
+* "Load an example" goes through six different vulnerable apps (Flask shop, file server,
+  accounts, link preview, API, and a FastAPI admin), starting at a random one, and names the
+  example it loaded. Each was checked with the scanner: three to five issues each.
+* The "correct and secure, before and after fixing" chart and the hero facts also show the
+  other writers (safety reminders, gemini-3.6-flash) once `securecodeai bench fix` has been run
+  on their apps, and the hero names the best measured setup with its number of apps. Nothing is
+  shown for a writer until its fixes exist; every number comes from the saved runs.

@@ -9,6 +9,8 @@ committed. Supported variables:
   SCAI_LLM_MODEL        model name, or "auto" (the default for Gemini): use the best free
                         model that still has quota, and move to the next one when it runs out
   SCAI_LLM_MODELS       with auto: your own ranked list, e.g. gemini-3.6-flash,gemini-3.5-flash-lite
+  SCAI_LLM_AUTO         with auto: fast (default, quick flash-lite models first) or best
+                        (most capable first; slower)
   OLLAMA_HOST           default http://localhost:11434
   SCAI_LLM_TEMPERATURE  optional; leave unset to use the model's default
   SCAI_LLM_CACHE_DIR    default .scai_cache/llm
@@ -31,7 +33,7 @@ from securecodeai.llm.cache import LLMCache
 from securecodeai.llm.client import GeminiClient, LLMClient, OllamaClient
 from securecodeai.llm.router import AUTO, AutoClient, ModelBook
 
-# Gemini defaults to "auto": the best free model that still has quota (llm/router.py).
+# Gemini defaults to "auto": a free model that still has quota, quickest first (llm/router.py).
 DEFAULT_MODELS = {"gemini": AUTO, "ollama": "qwen2.5-coder:7b"}
 DEFAULT_RPM = {"gemini": 12, "ollama": 0}
 PROVIDERS = tuple(DEFAULT_MODELS)
@@ -62,6 +64,7 @@ class LLMSettings:
     max_chars: int = 100_000
     rpm: int | None = None  # None = the provider's default (DEFAULT_RPM)
     models: list[str] = field(default_factory=list)  # SCAI_LLM_MODELS: ranked list for auto
+    prefer: str = "fast"  # SCAI_LLM_AUTO: fast or best
 
     @property
     def resolved_model(self) -> str:
@@ -86,6 +89,7 @@ class LLMSettings:
             max_chars=int(env.get("SCAI_LLM_MAX_CHARS", "100000")),
             rpm=int(env["SCAI_LLM_RPM"]) if env.get("SCAI_LLM_RPM") else None,
             models=[m.strip() for m in env.get("SCAI_LLM_MODELS", "").split(",") if m.strip()],
+            prefer="best" if env.get("SCAI_LLM_AUTO", "").strip().lower() == "best" else "fast",
         )
         for name, value in overrides.items():
             if value is not None:
@@ -163,4 +167,5 @@ def _auto_client(settings: LLMSettings, cache: LLMCache | None) -> AutoClient:
         discover=lister.list_models,
         book=ModelBook(book_path),
         rpm_override=settings.rpm,
+        prefer=settings.prefer,
     )

@@ -20,6 +20,7 @@ import re
 import threading
 import time
 from abc import ABC, abstractmethod
+from collections import deque
 from dataclasses import dataclass
 from typing import ClassVar, TypeVar
 
@@ -96,10 +97,12 @@ class LLMClient(ABC):
         self.temperature = temperature
         self.usage = LLMUsage(provider=self.provider, model=model)
         self._lock = threading.Lock()
-        # Seconds to leave between requests to the provider (cache hits don't count),
-        # to stay under a requests-per-minute limit. Set by build_client from SCAI_LLM_RPM.
+        # Stay under a requests-per-minute limit (cache hits don't count): 60 / min_interval
+        # requests may go out in any rolling minute, so a scan's two requests (review, then
+        # triage) don't wait for each other; only sustained use is slowed down.
+        # Set by build_client from SCAI_LLM_RPM.
         self.min_interval = 0.0
-        self._last_request = 0.0
+        self._recent: deque[float] = deque()
 
     @property
     def label(self) -> str:
@@ -167,9 +170,13 @@ class LLMClient(ABC):
     def _pace(self) -> None:
         if self.min_interval <= 0:
             return
+        per_minute = max(1, round(60.0 / self.min_interval))
         with self._lock:
-            wait = self._last_request + self.min_interval - time.monotonic()
-            self._last_request = time.monotonic() + max(0.0, wait)
+            now = time.monotonic()
+            while self._recent and now - self._recent[0] >= 60.0:
+                self._recent.popleft()
+            wait = 60.0 - (now - self._recent[0]) if len(self._recent) >= per_minute else 0.0
+            self._recent.append(now + max(0.0, wait))
         if wait > 0:
             time.sleep(wait)
 
