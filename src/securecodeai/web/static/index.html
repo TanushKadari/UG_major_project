@@ -25,10 +25,23 @@
     <nav class="nav__links" aria-label="Sections">
       <a href="#try">Scan a file</a>
       <a href="#how">How it works</a>
-      <a href="#bench">The 100 apps</a>
+      <a href="#bench">Benchmark</a>
       <a href="#results">Results</a>
     </nav>
-    <span class="pill" id="ai-pill" title="">AI: checking…</span>
+    <div class="model">
+      <button class="pill pill--btn" id="ai-pill" type="button" aria-expanded="false" aria-controls="model-pop">AI: checking…</button>
+      <div class="model__pop" id="model-pop" hidden>
+        <div class="model__head">
+          <strong id="model-title">Which AI answers</strong>
+          <button class="model__refresh" type="button" id="model-refresh" aria-label="Refresh">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <p class="model__note" id="model-note"></p>
+        <ol class="model__list" id="model-list"></ol>
+        <p class="model__foot">Set <code>SCAI_LLM_MODEL=auto</code> in <code>.env</code> to always use the best free model that still has quota, or a model name to fix one. Benchmark runs always keep one model.</p>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -50,7 +63,6 @@
         <span class="chamber__dot" id="chamber-dot"></span>
         <span id="chamber-caption">Loading the chamber</span>
       </figcaption>
-      <p class="chamber__hint">Drag to turn it</p>
     </figure>
   </section>
 
@@ -68,7 +80,7 @@
             <span>Also ask the AI reviewer</span>
           </label>
           <button class="btn btn--small btn--ghost" type="button" id="load-example">Load an example</button>
-          <button class="btn btn--small btn--primary" type="button" id="scan-btn">Scan</button>
+          <button class="btn btn--small btn--primary" type="button" id="scan-btn" aria-keyshortcuts="Control+Enter">Scan <kbd>Ctrl ↵</kbd></button>
         </div>
         <label class="visually-hidden" for="code">Python code to scan</label>
         <div class="editor__body">
@@ -76,10 +88,19 @@
           <textarea id="code" spellcheck="false" placeholder="Paste a Python file here, or load the example."></textarea>
         </div>
       </div>
-      <div class="findings" id="findings">
-        <div class="empty">
-          <p class="empty__title">No scan yet</p>
-          <p>Paste code or load the example, then press Scan. Issues appear here, worst first.</p>
+      <div class="panel">
+        <ol class="pipeline" id="pipeline" aria-label="Scan stages">
+          <li data-stage="bandit"><span class="pipeline__dot"></span><b>Bandit</b><small>waiting</small></li>
+          <li data-stage="semgrep"><span class="pipeline__dot"></span><b>Semgrep</b><small>waiting</small></li>
+          <li data-stage="review"><span class="pipeline__dot"></span><b>AI reviewer</b><small>off</small></li>
+          <li data-stage="triage"><span class="pipeline__dot"></span><b>Triage</b><small>off</small></li>
+          <li data-stage="evidence"><span class="pipeline__dot"></span><b>Evidence</b><small>waiting</small></li>
+        </ol>
+        <div class="findings" id="findings">
+          <div class="empty">
+            <p class="empty__title">No scan yet</p>
+            <p>Paste code or load the example, then press Scan. Issues appear here, worst first; select one to jump to its line.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -106,21 +127,35 @@
       <h2 id="bench-title">The benchmark apps</h2>
       <p id="bench-lead">AI wrote each app from a BaxBench task. BaxBench's own attacks and feature tests decide what is broken and whether a fix held.</p>
     </div>
+    <div class="explorer-bar">
+      <div class="seg" role="radiogroup" aria-label="Written by" id="writer-seg"></div>
+      <div class="seg seg--small" role="radiogroup" aria-label="View" id="view-seg">
+        <button type="button" role="radio" aria-checked="true" data-view="matrix">Map</button>
+        <button type="button" role="radio" aria-checked="false" data-view="table">Table</button>
+      </div>
+    </div>
     <div class="filters" role="group" aria-label="Filter apps">
-      <label>Written by <select id="f-writer"><option value="">Anyone</option></select></label>
+      <label class="search">Find a task <input type="search" id="f-search" placeholder="e.g. Forum" autocomplete="off"></label>
       <label>Sample <select id="f-sample"><option value="">All</option></select></label>
       <label>Framework <select id="f-framework"><option value="">Both</option><option>Flask</option><option>FastAPI</option></select></label>
-      <label>Show <select id="f-show">
-        <option value="">Every app</option>
-        <option value="attacked">An attack worked</option>
-        <option value="fixed">Made secure by a fix</option>
-        <option value="secure">Secure as written</option>
-      </select></label>
+      <label>Weakness <select id="f-weak"><option value="">Any</option></select></label>
       <span class="filters__count" id="bench-count"></span>
     </div>
-    <div class="table-wrap">
+    <div class="legend" id="bench-legend" role="group" aria-label="Highlight apps by outcome"></div>
+    <div class="matrix-wrap" id="matrix-wrap">
+      <p class="matrix__key" id="matrix-key"></p>
+      <div class="tiles" id="matrix" role="list" aria-label="Every benchmark app, grouped by task"></div>
+    </div>
+    <div class="table-wrap" id="table-wrap" hidden>
       <table class="apps">
-        <thead><tr><th scope="col">Task</th><th scope="col">Framework</th><th scope="col">Sample</th><th scope="col">Works</th><th scope="col">Attacks that worked</th><th scope="col">After fixing</th></tr></thead>
+        <thead><tr>
+          <th scope="col"><button class="sort" type="button" data-sort="scenario">Task</button></th>
+          <th scope="col"><button class="sort" type="button" data-sort="framework">Framework</button></th>
+          <th scope="col"><button class="sort" type="button" data-sort="sample">Sample</button></th>
+          <th scope="col"><button class="sort" type="button" data-sort="works">Works</button></th>
+          <th scope="col"><button class="sort" type="button" data-sort="attacks">Attacks that worked</button></th>
+          <th scope="col"><button class="sort" type="button" data-sort="outcome">After fixing</button></th>
+        </tr></thead>
         <tbody id="apps-body"><tr><td colspan="6" class="muted">Loading the apps…</td></tr></tbody>
       </table>
     </div>
@@ -131,15 +166,31 @@
   <section class="results paper" id="results" aria-labelledby="results-title">
     <div class="section-head">
       <h2 id="results-title">Results</h2>
-      <p>Computed from the saved result files on this machine; nothing here is typed in by hand.</p>
+      <p>Computed from the saved result files on this machine; nothing here is typed in by hand. Hover or tab to any mark for its numbers, and open "Show the numbers" for a table.</p>
     </div>
-    <div class="headline-grid" id="headline-grid"></div>
-    <div class="figures-head">
-      <h3>Figures</h3>
-      <label>Apps <select id="fig-set"><option value="">All samples</option></select></label>
+    <div class="scope">
+      <div class="seg" role="radiogroup" aria-label="Which apps" id="scope-seg">
+        <button type="button" role="radio" aria-checked="true" data-scope="">All apps</button>
+        <button type="button" role="radio" aria-checked="false" data-scope="1">Sample 1 <small>development</small></button>
+        <button type="button" role="radio" aria-checked="false" data-scope="2">Sample 2 <small>test</small></button>
+      </div>
+      <p class="scope__note" id="scope-note">Every chart below uses the same apps.</p>
     </div>
-    <div class="figures" id="figures"></div>
-    <div class="confidence" id="confidence"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="charts" id="charts">
+      <article class="card card--wide" id="c-detect"></article>
+      <article class="card" id="c-findings"></article>
+      <article class="card" id="c-funnel"></article>
+      <article class="card card--wide" id="c-weak"></article>
+      <article class="card" id="c-secure"></article>
+      <article class="card" id="c-writers"></article>
+      <article class="card" id="c-inject"></article>
+      <article class="card" id="c-conf"></article>
+    </div>
+    <details class="downloads" id="downloads">
+      <summary>Download the figures for the report (PNG, SVG and CSV)</summary>
+      <div class="downloads__list" id="downloads-list"></div>
+    </details>
   </section>
 </main>
 
@@ -158,6 +209,7 @@
 </footer>
 
 <script src="/static/chamber.js"></script>
+<script src="/static/charts.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

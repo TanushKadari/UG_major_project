@@ -149,6 +149,8 @@ def _summary(result: ScanResult, hidden: int) -> Text:
     if result.llm:
         usage = result.llm
         model = usage.model_version or usage.model
+        if usage.models:  # SCAI_LLM_MODEL=auto: say which models answered
+            model = "auto (" + ", ".join(f"{name} \u00d7{count}" for name, count in usage.models.items()) + ")"
         text.append(
             f"\nAI: {usage.provider} {model}: {usage.requests} request(s), "
             f"{usage.prompt_tokens + usage.output_tokens:,} tokens, {usage.cache_hits} answer(s) reused from cache.",

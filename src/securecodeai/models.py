@@ -213,6 +213,9 @@ class LLMUsage(BaseModel):
     dropped_findings: int = Field(
         default=0, description="LLM findings discarded because they pointed at files/lines that don't exist"
     )
+    models: dict[str, int] = Field(
+        default_factory=dict, description="With SCAI_LLM_MODEL=auto: requests answered by each model"
+    )
 
 
 class ScanResult(BaseModel):

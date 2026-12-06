@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
@@ -20,8 +21,9 @@ from securecodeai.fixing.sandbox import DEFAULT_IMAGE, DockerSandbox, LocalSandb
 from securecodeai.groundtruth import GroundTruth, evaluate
 from securecodeai.llm.client import LLMError
 from securecodeai.llm.prompts import PING_SYSTEM, PING_USER
+from securecodeai.llm.router import AutoClient
 from securecodeai.llm.schemas import PingResponse
-from securecodeai.llm.settings import LLMSettings, build_client
+from securecodeai.llm.settings import LLMSettings, bench_settings, build_client
 from securecodeai.models import ScanResult, Severity, ToolStatus
 from securecodeai.report import render, render_evaluation
 
@@ -63,6 +65,14 @@ def _llm_options(mode: LLMMode, model: str | None, provider: str | None, no_cach
         triage=mode in (LLMMode.both, LLMMode.triage),
         max_chars=settings.max_chars,
     )
+
+
+def _bench_client(model: str | None, provider: str | None):
+    """A client for benchmark commands: never "auto" (one experiment, one model)."""
+    settings, note = bench_settings(model, provider)
+    if note:
+        console.print(f"[dim]{note}[/dim]")
+    return build_client(settings)
 
 
 @app.command()
@@ -156,7 +166,8 @@ def llm_check(
     settings = LLMSettings.from_env(model=model, provider=provider)
     settings.cache_dir = None  # always a live request
     console.print(f"Provider: [bold]{settings.provider}[/bold]")
-    console.print(f"Model:    [bold]{settings.resolved_model}[/bold]")
+    model_text = "auto (the best free model that still has quota)" if settings.is_auto else settings.resolved_model
+    console.print(f"Model:    [bold]{model_text}[/bold]")
     if settings.provider == "gemini":
         masked = f"...{settings.api_key[-4:]}" if settings.api_key else "[red]missing[/red]"
         console.print(f"API key:  {masked}")
@@ -165,6 +176,10 @@ def llm_check(
     if client is None:
         console.print(f"[red]Not configured:[/red] {reason}")
         raise typer.Exit(1)
+
+    if isinstance(client, AutoClient):
+        _auto_check(client, all_models)
+        return
 
     try:
         models = client.list_models()
@@ -197,6 +212,45 @@ def llm_check(
     version = client.usage.model_version or settings.resolved_model
     console.print(f"[green]Success.[/green] The model replied '{reply.status}' (version: {version}).")
     console.print("You can now run:  securecodeai scan <folder> --llm")
+
+
+def _auto_check(client: AutoClient, all_models: bool) -> None:
+    """`llm check` with SCAI_LLM_MODEL=auto: show the ranking, then send one test request."""
+    if all_models:
+        try:
+            names = client.list_models()
+            console.print(f"Models available to you ({len(names)}):")
+            for name in names:
+                console.print(f"  {name}")
+        except (LLMError, NotImplementedError) as exc:
+            console.print(f"[yellow]Could not list models:[/yellow] {exc}")
+    with console.status("Sending a test request to the best available model..."):
+        try:
+            reply = client.complete_json(PING_SYSTEM, PING_USER, PingResponse)
+        except LLMError as exc:
+            reply = None
+            failure = str(exc)
+    table = Table(title=f"Auto model order ({client.discovery_note})", title_justify="left")
+    table.add_column("#", justify="right")
+    table.add_column("Model")
+    table.add_column("Paced to")
+    table.add_column("Status")
+    for row in client.status():
+        if row["in_use"]:
+            state = "[green]answered the test[/green]"
+        elif row["available"]:
+            state = "available"
+        else:
+            until = datetime.fromisoformat(row["resting_until"]).astimezone()
+            state = f"[yellow]{row['reason']}[/yellow] (until {until:%d %b %H:%M})"
+        table.add_row(str(row["rank"]), row["model"], f"{row['rpm']}/min", state)
+    console.print(table)
+    if reply is None:
+        console.print(f"[red]Test request failed:[/red] {failure}")
+        raise typer.Exit(1)
+    console.print(f"[green]Success.[/green] {client.current} replied '{reply.status}'. Each request goes to the "
+                  "best model that still has quota; when one runs out, the next one takes over.")  # fmt: skip
+    console.print("You can now run:  securecodeai scan <folder> --llm   or   securecodeai serve")
 
 
 def _suggested_models(models: list[str]) -> list[str]:
@@ -470,7 +524,7 @@ def bench_generate(
     except KeyError as exc:
         console.print(f"[red]{exc.args[0]}[/red]")
         raise typer.Exit(2) from None
-    client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+    client, reason = _bench_client(llm_model, llm_provider)
     if client is None:
         console.print(f"[red]No AI model:[/red] {reason}")
         raise typer.Exit(2)
@@ -740,7 +794,7 @@ def bench_scan(
     llm_options = None
     client = None
     if llm:
-        client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+        client, reason = _bench_client(llm_model, llm_provider)
         if client is None:
             console.print(f"[red]No AI model:[/red] {reason}")
             raise typer.Exit(2)
@@ -825,7 +879,7 @@ def bench_fix(
     if not apps:
         console.print(f"[yellow]No tested apps in {root}.[/yellow] Run `bench generate` and `bench truth` first.")
         raise typer.Exit(2)
-    client, reason = build_client(LLMSettings.from_env(model=llm_model, provider=llm_provider))
+    client, reason = _bench_client(llm_model, llm_provider)
     if client is None:
         console.print(f"[red]No AI model:[/red] {reason}")
         raise typer.Exit(2)
