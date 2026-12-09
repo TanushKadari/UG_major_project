@@ -128,3 +128,86 @@ says otherwise.
   other writers (safety reminders, gemini-3.6-flash) once `securecodeai bench fix` has been run
   on their apps, and the hero names the best measured setup with its number of apps. Nothing is
   shown for a writer until its fixes exist; every number comes from the saved runs.
+
+## Version 0.6.0b1: one page per job, reports, ZIP projects, writing apps, system status
+
+Asked for after comparing the page with another student project that had a sidebar with a
+section for each job. Seven things were added; what was left out, and why, is at the end.
+
+### The sidebar app
+
+The page is now an app shell: a sidebar on the left and one page at a time, chosen by the
+address (`#/scan`, `#/findings`, `#/fix`, `#/bench`, `#/results`, `#/how`, `#/system`), so the
+browser's Back button works and a page can be opened directly in the viva. The sidebar shows
+state: a count on Findings (red when anything is critical or high, green at 0), a dot on Fix and
+verify when a fix finishes while you are elsewhere, the number of benchmark apps, and an amber
+dot on System status when something needs attention. The two rooms stay: Scan, Findings and
+Fix are dark (where code is examined); Benchmark, Results, How it works and System status are
+the pale record. On phones the sidebar slides in from a menu button.
+
+### Reports to download (`export.py`)
+
+* SARIF 2.1.0: one result per issue (findings several tools agree on are one issue), with the
+  tools, evidence level and AI triage verdict in its properties; a rule per CWE with a link to
+  MITRE; skipped or failed engines recorded as tool notifications, not left out. GitHub sorts
+  alerts by `security-severity`: ours is our severity written as the middle of GitHub's band
+  for each level, and the code says plainly that it isn't CVSS.
+* HTML: one self-contained page (no scripts, everything escaped), with the issues, the engines
+  and their status, and the reminder that a short list isn't proof of safety.
+* JSON: the full `ScanResult`, as `scan --json` writes it.
+
+The page keeps its last 20 scans in memory so a download doesn't scan again (or spend AI
+quota). The CLI has the same files: `securecodeai scan <path> --sarif r.sarif --html r.html`.
+
+### Every engine is listed, including the ones that didn't run
+
+A scan reports six engines (Bandit, Semgrep, AI reviewer, AI triage, pip-audit, package check)
+and, for each one that didn't run, why: turned off, the AI isn't set up (with the reason), a
+pasted file has no requirements file, or online checks are off. "Skipped" is never shown as a
+pass.
+
+### Before / after / resolved / new after a fix
+
+`fix_code` now scans the fixed file again with Bandit and Semgrep and matches issues with the
+same rule the re-scan gate uses (`same_issue`), giving before, after, resolved and new counts.
+Issues only the AI reported can't be recounted without asking the AI again, so the page says so
+when the issue being fixed is one of those. It also returns a unified diff of the whole change
+(downloadable as a .patch).
+
+### ZIP projects (`web/uploads.py`)
+
+A ZIP is untrusted input, so it is unpacked with limits and only scanned: names outside the
+folder (`../`, absolute paths, drive letters) refuse the whole upload; links and other special
+entries are skipped; sizes are counted while unpacking, not trusted from the ZIP (1 MB per file,
+20 MB in all, 400 source files, 5 MB upload); only source and project files are kept, and
+dotfiles (such as `.env`), `.git`, virtual environments and build folders are skipped. A single
+wrapping folder is dropped so paths read naturally. With "Known CVEs" switched on, pip-audit and
+the PyPI check also run on the project's requirements (they send package names online, and the
+switch says so). Findings show the file; the read-only viewer shows each file with its marks,
+and a file can be opened in the editor to fix its issues one at a time.
+
+### Writing an app from a requirement
+
+"Write an app with AI" sends a description to the AI with BaxBench's own system prompt and
+closing rules for Flask or FastAPI (allowed packages, one file, port 5000, the `<CODE>` answer
+format), so page-written apps are made the same way as the benchmark apps; the generic safety
+reminder can be added. The code goes into the editor and is scanned straight away; it is never
+run. This shows the problem live: ask for an app, and see what the scanners and the reviewer
+find in it.
+
+### System status
+
+Checks what the page depends on: each scanner (installed, version, needs internet), Docker
+(running, version, and whether the fix-sandbox and benchmark images are built, with the command
+to build each), the AI (ready or why not, auto order, where code goes, when the free quota
+resets, each model's state), the benchmark data (apps, graded, scanned, with fix results, when
+the summary was written) and the server itself. The API key is never shown.
+
+### Left out on purpose
+
+* Generated security tests as proof of a fix: if the AI writes both the fix and the tests, the
+  fix can pass by construction. The independent BaxBench attacks are what make "verified"
+  mean something.
+* A hand-made risk score (such as "60.4 / 100"): cut from the plan from the start; the
+  confidence model is measured instead (Brier score, AUC).
+* Menus of paid AI providers, template code fixes, and running Semgrep through Docker.

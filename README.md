@@ -53,6 +53,9 @@ securecodeai scan path/to/project --llm --details
 # Save everything as JSON (this is what later phases consume)
 securecodeai scan path/to/project -o report.json
 
+# Also as SARIF 2.1.0 (GitHub code scanning, IDE viewers) and a one-page HTML report
+securecodeai scan path/to/project --sarif report.sarif --html report.html
+
 # Offline: skip pip-audit, the PyPI package checks and cloud AI
 securecodeai scan path/to/project --offline
 
@@ -222,8 +225,11 @@ securecodeai bench report --sample 2        # -> benchmark/results/sample2/
 
 securecodeai bench confidence              # 5d: learned confidence score for findings, tested per app
 
-# Phase 6: the demo page (http://localhost:8765): scanner with a live stage tracker and
-# line markers, one-click AI fixes, a map of every benchmark app, interactive charts
+# Phase 6: the demo page (http://localhost:8765). A sidebar with one page per job:
+#   Scan (paste a file, load an example, write an app with AI, or upload a ZIP project),
+#   Findings (issues, the code with marks, engine coverage, HTML/SARIF/JSON downloads),
+#   Fix and verify (the AI's edit, every check, before/after counts, the patch),
+#   Benchmark, Results, How it works, System status (scanners, Docker, AI, data)
 securecodeai serve
 
 # Phase 5c: other prompts, another model, prompt injection (details in docs/phase5-notes.md)
@@ -272,6 +278,7 @@ src/securecodeai/
   correlation.py     evidence levels + signals
   groundtruth.py     recall / precision against expected issues
   report.py          terminal output
+  export.py          reports as files: SARIF 2.1.0 and one-page HTML (JSON is the ScanResult)
   cli.py             `securecodeai` command (scan, fix, tools, llm check, sandbox, bench)
   requirements.py    requirements*.txt parsing
   scanners/          bandit, semgrep, pip-audit, package checker, AI reviewer
@@ -280,7 +287,8 @@ src/securecodeai/
   bench/             Phase 4: BaxBench manifest, bench sandbox, app generation, ground truth,
                      scan scoring (evaluate, categories), fixing (repair), report, charts,
                      prompt injection (inject), confidence model (confidence)
-  web/               Phase 6: demo page server (stdlib http.server), API, static page + charts
+  web/               Phase 6: demo page server (stdlib http.server), API, safe ZIP unpacking
+                     (uploads.py), static page (sidebar app) + charts
   rules/semgrep/     SecureCodeAI custom rules (injection, web, crypto_secrets)
   data/              popular package names; sandbox/ = Dockerfile + isolation probe;
                      baxbench/ = vendored BaxBench (see its NOTICE.md), harness, image, manifest

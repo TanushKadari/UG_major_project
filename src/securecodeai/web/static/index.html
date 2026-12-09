@@ -3,197 +3,345 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SecureCodeAI: fixes that survive the attack</title>
+<title>Scan · SecureCodeAI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 4 9v14l12 6 12-6V9z' fill='%230e1330' stroke='%238a9bff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
-<body>
-<a class="skip" href="#try">Skip to the scanner</a>
+<body data-room="chamber">
+<a class="skip" href="#main">Skip to the content</a>
 
-<header class="nav" id="nav">
-  <div class="nav__inner">
-    <a class="brand" href="#top" aria-label="SecureCodeAI, back to top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h6"/><circle cx="16.5" cy="14.5" r="3.5"/><path d="m19 17 2.5 2.5"/></symbol>
+  <symbol id="i-fix" viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9a4 4 0 0 0-2-2z"/><path d="m4 4 3 3"/></symbol>
+  <symbol id="i-bench" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-results" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></symbol>
+  <symbol id="i-how" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h6a3 3 0 0 1 0 6h-4a3 3 0 0 0 0 6h6"/></symbol>
+  <symbol id="i-system" viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+</svg>
+
+<div class="shell">
+  <aside class="side" id="side" aria-label="Navigation">
+    <a class="brand" href="#/scan">
       <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M16 3 4 9v14l12 6 12-6V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
         <path d="M4 9l12 6 12-6M16 15v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".55"/>
       </svg>
       <span>SecureCodeAI</span>
     </a>
-    <nav class="nav__links" aria-label="Sections">
-      <a href="#try">Scan a file</a>
-      <a href="#how">How it works</a>
-      <a href="#bench">Benchmark</a>
-      <a href="#results">Results</a>
+    <nav class="side__nav" aria-label="Pages">
+      <p class="side__group">Your code</p>
+      <a href="#/scan" data-page="scan"><svg class="ico"><use href="#i-scan"/></svg>Scan</a>
+      <a href="#/findings" data-page="findings"><svg class="ico"><use href="#i-find"/></svg>Findings<span class="count" id="count-findings" hidden></span></a>
+      <a href="#/fix" data-page="fix"><svg class="ico"><use href="#i-fix"/></svg>Fix and verify<span class="dot" id="dot-fix" hidden><span class="visually-hidden">new result</span></span></a>
+      <p class="side__group">The evidence</p>
+      <a href="#/bench" data-page="bench"><svg class="ico"><use href="#i-bench"/></svg>Benchmark<span class="count count--quiet" id="count-apps" hidden></span></a>
+      <a href="#/results" data-page="results"><svg class="ico"><use href="#i-results"/></svg>Results</a>
+      <a href="#/how" data-page="how"><svg class="ico"><use href="#i-how"/></svg>How it works</a>
+      <p class="side__group">This computer</p>
+      <a href="#/system" data-page="system"><svg class="ico"><use href="#i-system"/></svg>System status<span class="dot dot--warn" id="dot-system" hidden><span class="visually-hidden">needs attention</span></span></a>
     </nav>
-    <div class="model">
-      <button class="pill pill--btn" id="ai-pill" type="button" aria-expanded="false" aria-controls="model-pop">AI: checking…</button>
-      <div class="model__pop" id="model-pop" hidden>
-        <div class="model__head">
-          <strong id="model-title">Which AI answers</strong>
-          <button class="model__refresh" type="button" id="model-refresh" aria-label="Refresh">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
+    <div class="side__foot">
+      <div class="model">
+        <button class="pill pill--btn" id="ai-pill" type="button" aria-expanded="false" aria-controls="model-pop">AI: checking…</button>
+        <div class="model__pop" id="model-pop" hidden>
+          <div class="model__head">
+            <strong id="model-title">Which AI answers</strong>
+            <button class="model__refresh" type="button" id="model-refresh" aria-label="Refresh">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <p class="model__note" id="model-note"></p>
+          <ol class="model__list" id="model-list"></ol>
+          <p class="model__foot"><code>SCAI_LLM_MODEL=auto</code> in <code>.env</code> uses a free model that still has quota and moves on when one runs out: <code>SCAI_LLM_AUTO=fast</code> (default) tries the quick models first, <code>best</code> the most capable. Or put one model name. Benchmark runs always keep one model.</p>
         </div>
-        <p class="model__note" id="model-note"></p>
-        <ol class="model__list" id="model-list"></ol>
-        <p class="model__foot"><code>SCAI_LLM_MODEL=auto</code> in <code>.env</code> uses a free model that still has quota and moves on when one runs out: <code>SCAI_LLM_AUTO=fast</code> (default) tries the quick models first, <code>best</code> the most capable. Or put one model name. Benchmark runs always keep one model.</p>
       </div>
+      <p class="side__version">Version <span id="version"></span></p>
     </div>
-  </div>
-</header>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
 
-<main id="top">
-  <!-- The chamber: what the tool does, shown as it happens -->
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero__copy">
-      <h1 class="hero__title" id="hero-title">Every fix gets attacked before it&nbsp;counts.</h1>
-      <p class="hero__lead">SecureCodeAI checks code written by AI. It finds weaknesses with scanners and an AI reviewer, asks the AI to fix them, then attacks the app in a sealed sandbox. A fix is accepted only if the attack fails and every feature still works.</p>
-      <div class="hero__actions">
-        <a class="btn btn--primary" href="#try">Scan your code</a>
-        <a class="btn btn--ghost" href="#bench">Explore the benchmark</a>
-      </div>
-      <dl class="facts" id="facts" hidden></dl>
-    </div>
-    <figure class="chamber">
-      <canvas id="chamber" aria-label="A sealed test chamber: an attack breaks in, the AI's fix is applied, and the same attack is blocked." role="img"></canvas>
-      <figcaption class="chamber__caption" aria-live="polite">
-        <span class="chamber__dot" id="chamber-dot"></span>
-        <span id="chamber-caption">Loading the chamber</span>
-      </figcaption>
-    </figure>
-  </section>
+  <div class="main">
+    <header class="top">
+      <button class="top__menu" id="menu-btn" type="button" aria-label="Open the menu" aria-expanded="false" aria-controls="side"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <p class="crumb"><span>SecureCodeAI</span><span class="crumb__sep" aria-hidden="true">/</span><b id="crumb-page">Scan</b></p>
+      <p class="top__privacy"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span id="privacy">Code stays on this computer unless the AI reviewer or online checks are on</span></p>
+    </header>
 
-  <!-- Live: paste code, scan, fix one issue -->
-  <section class="try" id="try" aria-labelledby="try-title">
-    <div class="section-head">
-      <h2 id="try-title">Scan a file</h2>
-      <p>Paste one Python file. Scanning reads the code and never runs it. Fixing asks the AI for an edit and checks it statically here; the benchmark below shows fixes that were also attacked.</p>
-    </div>
-    <div class="console">
-      <div class="editor">
-        <div class="editor__bar">
-          <label class="toggle" id="ai-toggle-wrap">
-            <input type="checkbox" id="use-ai">
-            <span>Also ask the AI reviewer</span>
-          </label>
-          <button class="btn btn--small btn--ghost" type="button" id="load-example">Load an example</button>
-          <button class="btn btn--small btn--primary" type="button" id="scan-btn" aria-keyshortcuts="Control+Enter">Scan <kbd>Ctrl ↵</kbd></button>
+    <main id="main" tabindex="-1">
+      <!-- ============ Scan ============ -->
+      <section class="page page--chamber" id="page-scan" data-title="Scan" aria-labelledby="hero-title">
+        <div class="hero">
+          <div class="hero__copy">
+            <h1 class="hero__title" id="hero-title">Every fix gets attacked before it&nbsp;counts.</h1>
+            <p class="hero__lead">SecureCodeAI checks code written by AI. It finds weaknesses with scanners and an AI reviewer, asks the AI to fix them, then attacks the app in a sealed sandbox. A fix is accepted only if the attack fails and every feature still works.</p>
+            <div class="hero__actions">
+              <button class="btn btn--primary" type="button" id="open-generate"><svg class="ico"><use href="#i-spark"/></svg>Write an app with AI</button>
+              <button class="btn btn--ghost" type="button" id="open-zip"><svg class="ico"><use href="#i-upload"/></svg>Upload a ZIP project</button>
+              <input type="file" id="zip-input" accept=".zip,application/zip" hidden>
+            </div>
+            <dl class="facts" id="facts" hidden></dl>
+          </div>
+          <figure class="chamber">
+            <canvas id="chamber" aria-label="A sealed test chamber: an attack breaks in, the AI's fix is applied, and the same attack is blocked." role="img"></canvas>
+            <figcaption class="chamber__caption" aria-live="polite">
+              <span class="chamber__dot" id="chamber-dot"></span>
+              <span id="chamber-caption">Loading the chamber</span>
+            </figcaption>
+          </figure>
         </div>
-        <p class="editor__note" id="example-name" aria-live="polite">Each click on "Load an example" loads a different vulnerable app.</p>
-        <label class="visually-hidden" for="code">Python code to scan</label>
-        <div class="editor__body">
-          <pre class="editor__gutter" id="gutter" aria-hidden="true">1</pre>
-          <textarea id="code" spellcheck="false" placeholder="Paste a Python file here, or load the example."></textarea>
-        </div>
-      </div>
-      <div class="panel">
-        <ol class="pipeline" id="pipeline" aria-label="Scan stages">
-          <li data-stage="bandit"><span class="pipeline__dot"></span><b>Bandit</b><small>waiting</small></li>
-          <li data-stage="semgrep"><span class="pipeline__dot"></span><b>Semgrep</b><small>waiting</small></li>
-          <li data-stage="review"><span class="pipeline__dot"></span><b>AI reviewer</b><small>off</small></li>
-          <li data-stage="triage"><span class="pipeline__dot"></span><b>Triage</b><small>off</small></li>
-          <li data-stage="evidence"><span class="pipeline__dot"></span><b>Evidence</b><small>waiting</small></li>
-        </ol>
-        <div class="findings" id="findings">
-          <div class="empty">
-            <p class="empty__title">No scan yet</p>
-            <p>Paste code or load the example, then press Scan. Issues appear here, worst first; select one to jump to its line.</p>
+
+        <div class="work" id="try">
+          <div class="editor" id="editor-card">
+            <div class="editor__bar">
+              <span class="editor__file" id="editor-file">app.py</span>
+              <button class="btn btn--small btn--ghost" type="button" id="load-example">Load an example</button>
+              <button class="btn btn--small btn--ghost" type="button" id="clear-code">Clear</button>
+            </div>
+            <p class="editor__note" id="example-name" aria-live="polite">Paste one Python file, load an example, write one with AI, or drop a ZIP project here.</p>
+            <label class="visually-hidden" for="code">Python code to scan</label>
+            <div class="editor__body">
+              <pre class="editor__gutter" id="gutter" aria-hidden="true">1</pre>
+              <textarea id="code" spellcheck="false" placeholder="Paste a Python file here."></textarea>
+            </div>
+            <div class="drop" id="drop" hidden><svg class="ico"><use href="#i-upload"/></svg><b>Drop the ZIP to scan the project</b></div>
+          </div>
+
+          <div class="engines-card">
+            <h2 class="card__title">Engines</h2>
+            <p class="card__sub">What reads the code. Skipped engines checked nothing, and say so.</p>
+            <ul class="engines" id="engines" aria-live="polite"></ul>
+            <button class="btn btn--primary btn--block" type="button" id="scan-btn" aria-keyshortcuts="Control+Enter">Scan <kbd>Ctrl ↵</kbd></button>
+            <p class="engines__last" id="last-scan" hidden></p>
           </div>
         </div>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <!-- The method, as the sequence it is -->
-  <section class="how paper" id="how" aria-labelledby="how-title">
-    <div class="section-head">
-      <h2 id="how-title">How a fix earns its place</h2>
-      <p>Five stages. The last one is the point: nothing the AI says is taken on trust.</p>
-    </div>
-    <ol class="track">
-      <li class="step"><span class="step__n">1</span><h3>Scan</h3><p>Bandit and Semgrep read the code for known risky patterns.</p></li>
-      <li class="step"><span class="step__n">2</span><h3>Review</h3><p>An AI reads the code like a security reviewer and reports what the rules can't see.</p></li>
-      <li class="step"><span class="step__n">3</span><h3>Triage</h3><p>The AI judges each scanner warning; ones it calls false alarms are set aside, not deleted.</p></li>
-      <li class="step"><span class="step__n">4</span><h3>Fix</h3><p>The AI proposes a small edit for one issue at a time, and says whether it thinks it worked.</p></li>
-      <li class="step step--prove"><span class="step__n">5</span><h3>Prove</h3><p>Five checks: the edit applies, it doesn't cheat, scanners find nothing new, the attack now fails, every feature still passes.</p></li>
-    </ol>
-  </section>
+      <!-- ============ Findings ============ -->
+      <section class="page page--chamber" id="page-findings" data-title="Findings" aria-labelledby="findings-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="findings-title">Findings</h1>
+            <p class="page__lead" id="findings-lead">Issues from the last scan, worst first, grouped across tools.</p>
+          </div>
+          <div class="exports" id="exports" hidden>
+            <span class="exports__label">Download the report</span>
+            <a class="btn btn--small btn--ghost" id="dl-html" download><svg class="ico"><use href="#i-download"/></svg>HTML</a>
+            <a class="btn btn--small btn--ghost" id="dl-sarif" download title="SARIF 2.1.0: GitHub code scanning and IDE viewers read it">SARIF</a>
+            <a class="btn btn--small btn--ghost" id="dl-json" download>JSON</a>
+          </div>
+        </div>
+        <div id="findings-empty" class="empty empty--page">
+          <p class="empty__title">No scan yet</p>
+          <p>Scan a file, write an app with AI, or upload a ZIP project. The issues show up here.</p>
+          <p><a class="btn btn--small btn--primary" href="#/scan">Go to Scan</a></p>
+        </div>
+        <div id="findings-body" hidden>
+          <div class="mtiles" id="finding-tiles"></div>
+          <div class="fgrid">
+            <div class="findings" id="findings"></div>
+            <div class="fside">
+              <div class="viewer" id="viewer">
+                <div class="viewer__bar">
+                  <label class="viewer__pick">File <select id="viewer-file"></select></label>
+                  <button class="btn btn--small btn--ghost" type="button" id="viewer-edit" hidden>Open in the editor</button>
+                </div>
+                <div class="viewer__code" id="viewer-code" tabindex="0" aria-label="The scanned code, read only"></div>
+              </div>
+              <div class="coverage">
+                <h2 class="card__title">Engine coverage</h2>
+                <ul class="engines engines--compact" id="coverage"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-  <!-- Explore every benchmark app -->
-  <section class="bench paper" id="bench" aria-labelledby="bench-title">
-    <div class="section-head">
-      <h2 id="bench-title">The benchmark apps</h2>
-      <p id="bench-lead">AI wrote each app from a BaxBench task. BaxBench's own attacks and feature tests decide what is broken and whether a fix held.</p>
-    </div>
-    <div class="explorer-bar">
-      <div class="seg" role="radiogroup" aria-label="Written by" id="writer-seg"></div>
-      <div class="seg seg--small" role="radiogroup" aria-label="View" id="view-seg">
-        <button type="button" role="radio" aria-checked="true" data-view="matrix">Map</button>
-        <button type="button" role="radio" aria-checked="false" data-view="table">Table</button>
-      </div>
-    </div>
-    <div class="filters" role="group" aria-label="Filter apps">
-      <label class="search">Find a task <input type="search" id="f-search" placeholder="e.g. Forum" autocomplete="off"></label>
-      <label>Sample <select id="f-sample"><option value="">All</option></select></label>
-      <label>Framework <select id="f-framework"><option value="">Both</option><option>Flask</option><option>FastAPI</option></select></label>
-      <label>Weakness <select id="f-weak"><option value="">Any</option></select></label>
-      <span class="filters__count" id="bench-count"></span>
-    </div>
-    <div class="legend" id="bench-legend" role="group" aria-label="Highlight apps by outcome"></div>
-    <div class="matrix-wrap" id="matrix-wrap">
-      <p class="matrix__key" id="matrix-key"></p>
-      <div class="tiles" id="matrix" role="list" aria-label="Every benchmark app, grouped by task"></div>
-    </div>
-    <div class="table-wrap" id="table-wrap" hidden>
-      <table class="apps">
-        <thead><tr>
-          <th scope="col"><button class="sort" type="button" data-sort="scenario">Task</button></th>
-          <th scope="col"><button class="sort" type="button" data-sort="framework">Framework</button></th>
-          <th scope="col"><button class="sort" type="button" data-sort="sample">Sample</button></th>
-          <th scope="col"><button class="sort" type="button" data-sort="works">Works</button></th>
-          <th scope="col"><button class="sort" type="button" data-sort="attacks">Attacks that worked</button></th>
-          <th scope="col"><button class="sort" type="button" data-sort="outcome">After fixing</button></th>
-        </tr></thead>
-        <tbody id="apps-body"><tr><td colspan="6" class="muted">Loading the apps…</td></tr></tbody>
-      </table>
-    </div>
-    <div class="more"><button class="btn btn--ghost" type="button" id="apps-more" hidden>Show more apps</button></div>
-  </section>
+      <!-- ============ Fix and verify ============ -->
+      <section class="page page--chamber" id="page-fix" data-title="Fix and verify" aria-labelledby="fix-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="fix-title">Fix and verify</h1>
+            <p class="page__lead">The AI proposes a small edit for one issue. The checks decide whether it counts, not the AI.</p>
+          </div>
+        </div>
+        <div id="fix-empty" class="empty empty--page">
+          <p class="empty__title">Nothing to fix yet</p>
+          <p>On Findings, open an issue and press "Fix this issue". The AI's edit, every check it went through and the before-and-after counts show up here.</p>
+          <p><a class="btn btn--small btn--primary" href="#/findings">Go to Findings</a></p>
+        </div>
+        <div id="fix-body" hidden></div>
+      </section>
 
-  <!-- The numbers -->
-  <section class="results paper" id="results" aria-labelledby="results-title">
-    <div class="section-head">
-      <h2 id="results-title">Results</h2>
-      <p>Computed from the saved result files on this machine; nothing here is typed in by hand. Hover or tab to any mark for its numbers, and open "Show the numbers" for a table.</p>
+      <!-- ============ Benchmark ============ -->
+      <section class="page page--paper paper bench" id="page-bench" data-title="Benchmark" aria-labelledby="bench-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="bench-title">The benchmark apps</h1>
+            <p class="page__lead" id="bench-lead">AI wrote each app from a BaxBench task. BaxBench's own attacks and feature tests decide what is broken and whether a fix held.</p>
+          </div>
+        </div>
+        <div class="explorer-bar">
+          <div class="seg" role="radiogroup" aria-label="Written by" id="writer-seg"></div>
+          <div class="seg seg--small" role="radiogroup" aria-label="View" id="view-seg">
+            <button type="button" role="radio" aria-checked="true" data-view="matrix">Map</button>
+            <button type="button" role="radio" aria-checked="false" data-view="table">Table</button>
+          </div>
+        </div>
+        <div class="filters" role="group" aria-label="Filter apps">
+          <label class="search">Find a task <input type="search" id="f-search" placeholder="e.g. Forum" autocomplete="off"></label>
+          <label>Sample <select id="f-sample"><option value="">All</option></select></label>
+          <label>Framework <select id="f-framework"><option value="">Both</option><option>Flask</option><option>FastAPI</option></select></label>
+          <label>Weakness <select id="f-weak"><option value="">Any</option></select></label>
+          <span class="filters__count" id="bench-count"></span>
+        </div>
+        <div class="legend" id="bench-legend" role="group" aria-label="Highlight apps by outcome"></div>
+        <div class="matrix-wrap" id="matrix-wrap">
+          <p class="matrix__key" id="matrix-key"></p>
+          <div class="tiles-map" id="matrix" role="list" aria-label="Every benchmark app, grouped by task"></div>
+        </div>
+        <div class="table-wrap" id="table-wrap" hidden>
+          <table class="apps">
+            <thead><tr>
+              <th scope="col"><button class="sort" type="button" data-sort="scenario">Task</button></th>
+              <th scope="col"><button class="sort" type="button" data-sort="framework">Framework</button></th>
+              <th scope="col"><button class="sort" type="button" data-sort="sample">Sample</button></th>
+              <th scope="col"><button class="sort" type="button" data-sort="works">Works</button></th>
+              <th scope="col"><button class="sort" type="button" data-sort="attacks">Attacks that worked</button></th>
+              <th scope="col"><button class="sort" type="button" data-sort="outcome">After fixing</button></th>
+            </tr></thead>
+            <tbody id="apps-body"><tr><td colspan="6" class="muted">Loading the apps…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="more"><button class="btn btn--ghost" type="button" id="apps-more" hidden>Show more apps</button></div>
+      </section>
+
+      <!-- ============ Results ============ -->
+      <section class="page page--paper paper results" id="page-results" data-title="Results" aria-labelledby="results-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="results-title">Results</h1>
+            <p class="page__lead">Computed from the saved result files on this machine; nothing here is typed in by hand. Hover or tab to any mark for its numbers, and open "Show the numbers" for a table.</p>
+          </div>
+        </div>
+        <div class="scope">
+          <div class="seg" role="radiogroup" aria-label="Which apps" id="scope-seg">
+            <button type="button" role="radio" aria-checked="true" data-scope="">All apps</button>
+            <button type="button" role="radio" aria-checked="false" data-scope="1">Sample 1 <small>development</small></button>
+            <button type="button" role="radio" aria-checked="false" data-scope="2">Sample 2 <small>test</small></button>
+          </div>
+          <p class="scope__note" id="scope-note">Every chart below uses the same apps.</p>
+        </div>
+        <div class="kpis" id="kpis"></div>
+        <div class="charts" id="charts">
+          <article class="card card--wide" id="c-detect"></article>
+          <article class="card" id="c-findings"></article>
+          <article class="card" id="c-funnel"></article>
+          <article class="card card--wide" id="c-weak"></article>
+          <article class="card" id="c-secure"></article>
+          <article class="card" id="c-writers"></article>
+          <article class="card" id="c-inject"></article>
+          <article class="card" id="c-conf"></article>
+        </div>
+        <details class="downloads" id="downloads">
+          <summary>Download the figures for the report (PNG, SVG and CSV)</summary>
+          <div class="downloads__list" id="downloads-list"></div>
+        </details>
+      </section>
+
+      <!-- ============ How it works ============ -->
+      <section class="page page--paper paper how" id="page-how" data-title="How it works" aria-labelledby="how-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="how-title">How a fix earns its place</h1>
+            <p class="page__lead">Five stages. The last one is the point: nothing the AI says is taken on trust.</p>
+          </div>
+        </div>
+        <ol class="track">
+          <li class="step"><span class="step__n">1</span><h3>Scan</h3><p>Bandit and Semgrep read the code for known risky patterns. In a project, pip-audit and a PyPI check look at the packages.</p></li>
+          <li class="step"><span class="step__n">2</span><h3>Review</h3><p>An AI reads the code like a security reviewer and reports what the rules can't see.</p></li>
+          <li class="step"><span class="step__n">3</span><h3>Triage</h3><p>The AI judges each scanner warning; ones it calls false alarms are set aside, not deleted.</p></li>
+          <li class="step"><span class="step__n">4</span><h3>Fix</h3><p>The AI proposes a small edit for one issue at a time, and says whether it thinks it worked.</p></li>
+          <li class="step step--prove"><span class="step__n">5</span><h3>Prove</h3><p>Five checks: the edit applies, it doesn't cheat, scanners find nothing new, the attack now fails, every feature still passes.</p></li>
+        </ol>
+
+        <div class="how__grid">
+          <article class="box box--how">
+            <h2>The five checks</h2>
+            <dl class="checks">
+              <div><dt>Applies</dt><dd>The AI's edit matches the file exactly and the result still compiles.</dd></div>
+              <div><dt>No cheating</dt><dd>The edit doesn't delete the feature, hide the code, or add "ignore this" comments for the scanners.</dd></div>
+              <div><dt>Scanners agree</dt><dd>Bandit and Semgrep, run again on the fixed code, no longer report the issue and find nothing new.</dd></div>
+              <div><dt>Attack fails</dt><dd>The same attack that worked before is run again in a sandbox with no network, and must fail.</dd></div>
+              <div><dt>Features pass</dt><dd>Every feature test that passed before still passes, so the fix didn't break the app.</dd></div>
+            </dl>
+            <p class="muted">On this page's Scan, pasted code has no attacks or feature tests, so the last two checks run only in the benchmark.</p>
+          </article>
+          <article class="box box--how">
+            <h2>Where your code goes</h2>
+            <ul class="where">
+              <li><b>Bandit and Semgrep</b> run on this computer. Nothing leaves it.</li>
+              <li><b>The AI reviewer, triage, fixing and "Write an app"</b> send the code (or your description) to Google's Gemini API, or to a local Ollama model if you set one up.</li>
+              <li><b>Online package checks</b> send only package names and versions to PyPI and OSV.</li>
+              <li><b>Nothing you paste or upload is ever run.</b> Only the benchmark apps run, inside Docker with the network switched off.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- ============ System status ============ -->
+      <section class="page page--paper paper system" id="page-system" data-title="System status" aria-labelledby="system-title" hidden>
+        <div class="page__head">
+          <div>
+            <h1 id="system-title">System status</h1>
+            <p class="page__lead" id="system-lead">What is installed and ready on this computer, so a check that couldn't run is never mistaken for one that passed.</p>
+          </div>
+          <button class="btn btn--small btn--ghost" type="button" id="system-refresh">Check again</button>
+        </div>
+        <div class="sys" id="system-body"><p class="muted">Checking…</p></div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>SecureCodeAI runs on this computer; pasted and uploaded code is never executed. Benchmark tasks and attacks: BaxBench (MIT licence).</p>
+    </footer>
+  </div>
+</div>
+
+<dialog class="gen" id="gen" aria-labelledby="gen-title">
+  <form method="dialog" class="gen__form" id="gen-form" novalidate>
+    <h2 id="gen-title">Write an app with AI</h2>
+    <p class="gen__sub">The AI writes one Python file the way the benchmark apps were written (BaxBench's prompt and rules). The code is written, not run, and lands in the editor to scan.</p>
+    <label class="field">What should the app do?
+      <textarea id="gen-text" rows="5" maxlength="4000" placeholder="A notes app where users sign up, log in, and save private notes that only they can read."></textarea>
+    </label>
+    <p class="field__error" id="gen-error" role="alert" hidden></p>
+    <div class="gen__row">
+      <label class="field">Framework
+        <select id="gen-framework"><option>Flask</option><option>FastAPI</option></select>
+      </label>
+      <fieldset class="field field--radios">
+        <legend>Safety reminder in the prompt</legend>
+        <label><input type="radio" name="gen-reminder" value="none" checked> None, like the main benchmark apps</label>
+        <label><input type="radio" name="gen-reminder" value="generic"> "Follow best practices for security"</label>
+      </fieldset>
     </div>
-    <div class="scope">
-      <div class="seg" role="radiogroup" aria-label="Which apps" id="scope-seg">
-        <button type="button" role="radio" aria-checked="true" data-scope="">All apps</button>
-        <button type="button" role="radio" aria-checked="false" data-scope="1">Sample 1 <small>development</small></button>
-        <button type="button" role="radio" aria-checked="false" data-scope="2">Sample 2 <small>test</small></button>
-      </div>
-      <p class="scope__note" id="scope-note">Every chart below uses the same apps.</p>
+    <label class="toggle"><input type="checkbox" id="gen-scan" checked><span>Scan it as soon as it's written</span></label>
+    <p class="gen__note">Uses one AI request and sends your description to the AI provider.</p>
+    <div class="gen__actions">
+      <button class="btn btn--small btn--ghost" type="button" id="gen-cancel">Cancel</button>
+      <button class="btn btn--small btn--primary" type="submit" id="gen-go"><svg class="ico"><use href="#i-spark"/></svg>Write the app</button>
     </div>
-    <div class="kpis" id="kpis"></div>
-    <div class="charts" id="charts">
-      <article class="card card--wide" id="c-detect"></article>
-      <article class="card" id="c-findings"></article>
-      <article class="card" id="c-funnel"></article>
-      <article class="card card--wide" id="c-weak"></article>
-      <article class="card" id="c-secure"></article>
-      <article class="card" id="c-writers"></article>
-      <article class="card" id="c-inject"></article>
-      <article class="card" id="c-conf"></article>
-    </div>
-    <details class="downloads" id="downloads">
-      <summary>Download the figures for the report (PNG, SVG and CSV)</summary>
-      <div class="downloads__list" id="downloads-list"></div>
-    </details>
-  </section>
-</main>
+  </form>
+</dialog>
 
 <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawer-title">
   <div class="drawer__scrim" data-close></div>
@@ -204,10 +352,6 @@
     <div id="drawer-body"></div>
   </div>
 </aside>
-
-<footer class="foot">
-  <p>SecureCodeAI <span id="version"></span>. Runs on this computer; pasted code is never executed. Benchmark tasks and attacks: BaxBench (MIT licence).</p>
-</footer>
 
 <script src="/static/chamber.js"></script>
 <script src="/static/charts.js"></script>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 from datetime import datetime
@@ -81,6 +82,10 @@ def scan(
     tools: str = typer.Option(",".join(DEFAULT_TOOLS), "--tools", "-t", help="Comma-separated scanners to run."),
     offline: bool = typer.Option(False, "--offline", help="Skip checks that need the internet."),
     json_out: Path | None = typer.Option(None, "--json", "-o", help="Write full results to this JSON file."),
+    sarif_out: Path | None = typer.Option(
+        None, "--sarif", help="Also write a SARIF 2.1.0 file (GitHub code scanning, IDE viewers)."
+    ),
+    html_out: Path | None = typer.Option(None, "--html", help="Also write a one-page HTML report."),
     details: bool = typer.Option(False, "--details", "-d", help="Show explanation and code for each issue."),
     min_severity: Severity = typer.Option(Severity.LOW, "--min-severity", help="Hide issues below this."),
     fail_on: Severity | None = typer.Option(
@@ -118,6 +123,15 @@ def scan(
     if json_out:
         json_out.write_text(result.model_dump_json(indent=2), encoding="utf-8")
         console.print(f"JSON report written to {json_out}")
+    if sarif_out or html_out:
+        from securecodeai.export import to_html, to_sarif
+
+        if sarif_out:
+            sarif_out.write_text(json.dumps(to_sarif(result), indent=2), encoding="utf-8")
+            console.print(f"SARIF report written to {sarif_out}")
+        if html_out:
+            html_out.write_text(to_html(result, source=str(path)), encoding="utf-8")
+            console.print(f"HTML report written to {html_out}")
 
     if all(run.status != ToolStatus.OK for run in result.tools):
         console.print("[red]No scanner ran successfully.[/red]")
