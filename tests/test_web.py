@@ -152,3 +152,118 @@ def test_a_scan_reports_each_tool_and_its_timing():
     assert {"bandit", "semgrep"} <= names
     assert all("seconds" in t and "findings" in t for t in result["tools"])
     assert result["ai_requests"] == 0 and result["ai_models"] == {}
+
+
+# ---------------- v0.6.0b1: reports, engines, ZIP projects, system status, writing apps ----------------
+def zip_bytes(entries: dict[str, str]) -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, text in entries.items():
+            archive.writestr(name, text)
+    return buffer.getvalue()
+
+
+def test_a_scan_can_be_downloaded_as_json_sarif_and_html(server):
+    scan = json.loads(fetch(server + "/api/scan", {"code": EXAMPLE})[2])
+    assert scan["id"] and scan["counts"]["high"] + scan["counts"]["medium"] >= 1
+    for fmt, kind in (("json", "application/json"), ("sarif", "application/sarif+json"), ("html", "text/html")):
+        request = urllib.request.urlopen(f"{server}/api/report?id={scan['id']}&format={fmt}", timeout=30)
+        assert request.headers["Content-Type"].startswith(kind)
+        assert f".{fmt}" in request.headers["Content-Disposition"]
+        body = request.read()
+        if fmt == "sarif":
+            assert json.loads(body)["runs"][0]["results"]
+    assert fetch(server + "/api/report?id=nope&format=json")[0] == 404
+    assert fetch(f"{server}/api/report?id={scan['id']}&format=exe")[0] == 404
+
+
+def test_every_engine_is_listed_with_why_it_did_not_run(monkeypatch):
+    monkeypatch.setattr(api, "ai_client", lambda: (None, "no key"))
+    engines = {e["name"]: e for e in api.scan_code(EXAMPLE)["engines"]}
+    assert engines["bandit"]["status"] == "ok" and engines["semgrep"]["status"] == "ok"
+    assert engines["llm-review"]["status"] == "skipped" and "no key" in engines["llm-review"]["message"]
+    assert "requirements" in engines["pip-audit"]["message"]
+
+
+def test_a_zip_project_is_unpacked_scanned_and_never_run(server, tmp_path):
+    marker = tmp_path / "ran.txt"
+    data = zip_bytes(
+        {
+            "proj/app.py": EXAMPLE + f"\nopen({str(marker)!r}, 'w').write('ran')\n",
+            "proj/lib/util.py": "import pickle\n\ndef load(b):\n    return pickle.loads(b)\n",
+            "proj/requirements.txt": "flask==3.1.0\n",
+        }
+    )
+    request = urllib.request.Request(f"{server}/api/scan-zip?name=proj.zip", data=data, method="POST")
+    with urllib.request.urlopen(request, timeout=120) as response:
+        result = json.loads(response.read())
+    assert not marker.exists()
+    assert result["kind"] == "project" and result["name"] == "proj.zip"
+    assert [f["path"] for f in result["files"]] == ["app.py", "lib/util.py", "requirements.txt"]
+    assert {i["file"] for i in result["issues"]} >= {"app.py", "lib/util.py"}
+    online = {e["name"]: e for e in result["engines"]}["pip-audit"]
+    assert online["status"] == "skipped" and "turned off" in online["message"]
+    text = json.loads(fetch(f"{server}/api/scan-file?id={result['id']}&path=lib/util.py")[2])["text"]
+    assert "pickle.loads" in text
+    assert fetch(f"{server}/api/scan-file?id={result['id']}&path=../../etc/passwd")[0] == 404
+
+
+def test_a_bad_upload_gets_a_plain_answer(server):
+    request = urllib.request.Request(f"{server}/api/scan-zip", data=b"not a zip", method="POST")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        assert "isn't a ZIP" in json.loads(response.read())["error"]
+
+
+def test_fixing_reports_before_after_and_a_patch(monkeypatch):
+    scan = api.scan_code(EXAMPLE)
+    issue = next(i for i in scan["issues"] if i["cwe"] == "CWE-89")
+    fix = {
+        "explanation": "use a parameter",
+        "fixed": True,
+        "edits": [
+            {
+                "file": "app.py",
+                "search": "execute(f\"SELECT * FROM t WHERE n = '{name}'\")",
+                "replace": 'execute("SELECT * FROM t WHERE n = ?", (name,))',
+            }
+        ],
+    }
+    monkeypatch.setattr(api, "ai_client", lambda: (FakeLLMClient({"FixResponse": fix}), None))
+    result = api.fix_code(EXAMPLE, issue["id"])
+    counts = result["counts"]
+    assert counts["before"] >= 1 and counts["resolved"] >= 1 and counts["introduced"] == 0
+    assert counts["after"] == counts["before"] - counts["resolved"]
+    assert result["patch"].startswith("--- a/app.py") and "+" in result["patch"]
+    assert result["issue"]["cwe"] == "CWE-89"
+
+
+def test_system_status_checks_what_the_page_needs(bench, monkeypatch):
+    monkeypatch.setattr(api, "ai_client", lambda: (None, "no key"))
+    info = api.system(bench, fresh=True)
+    names = {s["name"] for s in info["scanners"]}
+    assert {"bandit", "semgrep", "pip-audit", "package-check"} <= names
+    assert info["ai"]["ready"] is False and info["ai"]["reason"] == "no key"
+    assert info["benchmark"]["apps"] == len(list(iter_apps(bench)))
+    assert "running" in info["docker"] and info["server"]["address"].startswith("127.0.0.1")
+    assert "key" not in json.dumps(info["ai"]).lower().replace("no key", "")  # never the key itself
+
+
+def test_writing_an_app_from_a_requirement(monkeypatch):
+    seen = {}
+
+    def answer(system, user):
+        seen["prompt"] = user
+        return "<CODE>\nfrom flask import Flask\napp = Flask(__name__)\n</CODE>"
+
+    monkeypatch.setattr(api, "ai_client", lambda: (FakeLLMClient({"TEXT": answer}), None))
+    made = api.generate_app("A to-do list where users add and delete tasks.", "Flask", "generic")
+    assert made["code"].startswith("from flask import Flask")
+    assert "to-do list" in seen["prompt"] and "best practices for security" in seen["prompt"]
+    assert "Put all code in one file" in seen["prompt"]  # BaxBench's own rules, as for the benchmark apps
+    assert "error" in api.generate_app("short", "Flask")
+    assert "error" in api.generate_app("A to-do list where users add tasks.", "Django")
+    monkeypatch.setattr(api, "ai_client", lambda: (None, "no key"))
+    assert "isn't set up" in api.generate_app("A to-do list where users add tasks.")["error"]

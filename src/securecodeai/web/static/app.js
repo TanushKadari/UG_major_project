@@ -78,19 +78,54 @@
     requestAnimationFrame(step);
   }
 
-  // ---------------- navigation: shadow + where you are ----------------
-  const nav = $("#nav");
-  window.addEventListener("scroll", () => nav.classList.toggle("nav--scrolled", window.scrollY > 10), { passive: true });
-  if ("IntersectionObserver" in window) {
-    const links = $$(".nav__links a");
-    const watch = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        links.forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === `#${e.target.id}`));
-      });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    ["try", "how", "bench", "results"].forEach((id) => { const s = document.getElementById(id); if (s) watch.observe(s); });
+  // ---------------- pages: one per job, chosen by the address (#/scan, #/findings, ...) ----------------
+  const PAGES = ["scan", "findings", "fix", "bench", "results", "how", "system"];
+  const OLD_ANCHORS = { try: "scan", top: "scan", how: "how", bench: "bench", results: "results" };
+  const side = $("#side"), scrim = $("#scrim"), menuBtn = $("#menu-btn");
+  const onShow = {}; // page -> what to do the first (or every) time it is shown
+  let current = null;
+  function pageFromHash() {
+    const h = location.hash.replace(/^#\/?/, "");
+    return PAGES.includes(h) ? h : OLD_ANCHORS[h] || "scan";
   }
+  function setMenu(open) {
+    side.classList.toggle("is-open", open);
+    scrim.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+    menuBtn.setAttribute("aria-label", open ? "Close the menu" : "Open the menu");
+  }
+  function show(page, fromUser) {
+    setMenu(false);
+    if (page === current) return;
+    current = page;
+    PAGES.forEach((p) => { $(`#page-${p}`).hidden = p !== page; });
+    const section = $(`#page-${page}`);
+    document.body.dataset.room = section.classList.contains("page--paper") ? "paper" : "chamber";
+    $$(".side__nav a").forEach((a) => {
+      if (a.dataset.page === page) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    $("#crumb-page").textContent = section.dataset.title;
+    document.title = `${section.dataset.title} · SecureCodeAI`;
+    if (page === "fix") $("#dot-fix").hidden = true;
+    if (fromUser) {
+      window.scrollTo({ top: 0 });
+      const h1 = section.querySelector("h1");
+      if (h1) { h1.setAttribute("tabindex", "-1"); h1.focus({ preventScroll: true }); }
+    }
+    window.dispatchEvent(new Event("resize")); // the chamber and the charts measure themselves
+    if (onShow[page]) onShow[page]();
+  }
+  function go(page) {
+    if (location.hash === `#/${page}`) show(page, true);
+    else location.hash = `#/${page}`;
+  }
+  window.addEventListener("hashchange", () => show(pageFromHash(), true));
+  menuBtn.addEventListener("click", () => setMenu(!side.classList.contains("is-open")));
+  scrim.addEventListener("click", () => setMenu(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && side.classList.contains("is-open")) { setMenu(false); menuBtn.focus(); }
+  });
 
   // ---------------- which AI answers: the model popover ----------------
   const pill = $("#ai-pill"), pop = $("#model-pop");
@@ -139,16 +174,15 @@
   document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".model")) togglePop(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { togglePop(false); pill.focus(); } });
 
+  let aiProvider = "";
   get("/api/status")
     .then((s) => {
       $("#version").textContent = `v${s.version}`;
       aiReady = Boolean(s.ai);
+      aiProvider = String(s.ai || "").split(":")[0];
       setPill(s.ai ? (s.auto ? "AI: auto" : `AI: ${shortModel(s.ai)}`) : "AI: not set up", Boolean(s.ai));
       if (s.auto) loadModels();
-      if (!s.ai) {
-        $("#use-ai").disabled = true;
-        $("#ai-toggle-wrap").title = "Set up the AI (GEMINI_API_KEY in .env) to use the reviewer";
-      }
+      renderEngines();
     })
     .catch(() => setPill("AI: unknown", false));
 
@@ -195,10 +229,11 @@
     if (total) $("#bench-lead").textContent = `${total} apps written by AI from BaxBench's tasks: the main runs plus the safety-prompt and second-model experiments. BaxBench's own attacks and feature tests decide what is broken and whether a fix held. Select any square to see its code, the attacks, what SecureCodeAI found and every fix attempt.`;
   }).catch(() => {});
 
-  // ---------------- live scanner ----------------
+  // ---------------- scan page: the editor ----------------
   const code = $("#code"), gutter = $("#gutter"), editorBody = $(".editor__body");
-  let markers = new Map(); // line -> worst severity
+  let markers = new Map(); // line -> worst severity, for the editor's gutter
   const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+  let lastScan = null, lastCode = "", scanning = false;
   function lineHeight() { return parseFloat(getComputedStyle(code).lineHeight) || 20.8; }
   function syncGutter() {
     const n = Math.max(1, code.value.split("\n").length);
@@ -227,7 +262,16 @@
     editorBody.appendChild(flash);
     setTimeout(() => flash.remove(), 1400);
   }
-  code.addEventListener("input", () => { if (markers.size && code.value !== lastCode) { markers = new Map(); } syncGutter(); });
+  function setCode(text, note, file = "app.py") {
+    code.value = text;
+    markers = new Map();
+    syncGutter();
+    editorBody.scrollTop = 0;
+    code.setSelectionRange(0, 0);
+    $("#editor-file").textContent = file;
+    if (note) $("#example-name").textContent = note;
+  }
+  code.addEventListener("input", () => { if (markers.size && code.value !== lastCode) markers = new Map(); syncGutter(); });
   code.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
@@ -238,9 +282,13 @@
   });
   gutter.addEventListener("click", (e) => {
     const ln = e.target.closest(".ln--hit");
-    if (!ln) return;
-    const btn = $(`.issue__btn[data-line="${ln.dataset.line}"]`);
-    if (btn) { openIssue(btn, true); btn.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }); }
+    if (!ln || !lastScan) return;
+    const issue = lastScan.issues.find((i) => i.file === "app.py" && i.line === Number(ln.dataset.line));
+    if (issue) { go("findings"); openIssueById(issue.id); }
+  });
+  $("#clear-code").addEventListener("click", () => {
+    setCode("", "Paste one Python file, load an example, write one with AI, or drop a ZIP project here.");
+    code.focus();
   });
 
   // Load an example: a different vulnerable app on every click (never the same one twice in a row).
@@ -425,91 +473,219 @@ def calc(expr: str = "1+1"):
   $("#load-example").addEventListener("click", () => {
     exampleAt = (exampleAt + 1) % EXAMPLES.length;
     const ex = EXAMPLES[exampleAt];
-    code.value = ex.code;
-    markers = new Map();
-    syncGutter();
-    $("#example-name").textContent = `Example ${exampleAt + 1} of ${EXAMPLES.length}: ${ex.name}`;
-    code.setSelectionRange(0, 0);
+    setCode(ex.code, `Example ${exampleAt + 1} of ${EXAMPLES.length}: ${ex.name}`);
     code.focus({ preventScroll: true });
-    editorBody.scrollTop = 0; // start each example at line 1
   });
 
-  // the scan pipeline: stages light up as the scan runs, then show what each one did
-  const STAGES = ["bandit", "semgrep", "review", "triage", "evidence"];
-  function stage(name, state, note) {
-    const li = $(`#pipeline [data-stage="${name}"]`);
+
+  // ---------------- scan page: the engines, before, during and after a scan ----------------
+  const ENGINE_ROWS = [
+    { key: "bandit", name: "Bandit", note: "Python security checks, on this computer", ctl: "always on" },
+    { key: "semgrep", name: "Semgrep", note: "SecureCodeAI's rule set, on this computer", ctl: "always on" },
+    { key: "llm-review", name: "AI reviewer", note: "Finds what rules can't see; sends the code to the AI", toggle: "ai" },
+    { key: "llm-triage", name: "AI triage", note: "Judges each scanner warning", ctl: "with the reviewer" },
+    { key: "pip-audit", name: "Known CVEs", note: "pip-audit, for ZIP projects; sends package names online", toggle: "online" },
+    { key: "package-check", name: "Package names", note: "Made-up or brand-new PyPI packages", ctl: "with known CVEs" },
+  ];
+  const opts = { ai: false, online: false };
+  function engineRow(r, withControls) {
+    const ctl = !withControls ? "" : r.toggle
+      ? `<input class="sw" type="checkbox" role="switch" data-opt="${r.toggle}" aria-label="${esc(r.name)}" ${opts[r.toggle] ? "checked" : ""} ${r.toggle === "ai" && !aiReady ? `disabled title="Set up the AI (GEMINI_API_KEY in .env) to use it"` : ""}>`
+      : `<span class="eng__ctl">${esc(r.ctl)}</span>`;
+    return `<li class="eng" data-engine="${r.key}" data-state="idle"><span class="eng__dot" aria-hidden="true"></span><span><span class="eng__name">${esc(r.name)}</span><span class="eng__note">${esc(r.note)}</span><span class="eng__state" hidden></span></span>${ctl}</li>`;
+  }
+  function renderEngines() {
+    $("#engines").innerHTML = ENGINE_ROWS.map((r) => engineRow(r, true)).join("");
+  }
+  function engineState(list, key, state, text) {
+    const li = $(`[data-engine="${key}"]`, list);
     if (!li) return;
     li.dataset.state = state;
-    if (note !== undefined) li.querySelector("small").textContent = note;
+    const s = $(".eng__state", li);
+    s.hidden = !text;
+    s.innerHTML = text || "";
   }
-  let stageTimers = [];
-  function startPipeline(useAi) {
-    stageTimers.forEach(clearTimeout);
-    stageTimers = [];
-    STAGES.forEach((s) => stage(s, "wait", "waiting"));
-    if (!useAi) { stage("review", "skip", "off"); stage("triage", "skip", "off"); }
-    const order = useAi ? STAGES : ["bandit", "semgrep", "evidence"];
-    order.forEach((s, i) => stageTimers.push(setTimeout(() => stage(s, "run", "running"), i * (useAi ? 700 : 350))));
+  function startEngines(kind) {
+    const list = $("#engines");
+    ENGINE_ROWS.forEach((r) => {
+      const isAi = r.key.startsWith("llm-"), isOnline = r.key === "pip-audit" || r.key === "package-check";
+      if (isAi && !(opts.ai && aiReady)) return engineState(list, r.key, "skipped", "skipped: turned off");
+      if (isOnline && kind === "file") return engineState(list, r.key, "skipped", "skipped: only for ZIP projects");
+      if (isOnline && !opts.online) return engineState(list, r.key, "skipped", "skipped: turned off");
+      engineState(list, r.key, "run", "running…");
+    });
   }
-  function finishPipeline(data, useAi) {
-    stageTimers.forEach(clearTimeout);
-    const by = Object.fromEntries((data.tools || []).map((t) => [t.name, t]));
-    const show = (key, tool) => {
-      const t = by[tool];
-      if (!t) return stage(key, useAi || !["review", "triage"].includes(key) ? "skip" : "skip", useAi ? "not run" : "off");
-      const ok = t.status === "ok";
-      stage(key, ok ? "done" : "fail", ok ? `${t.findings} found, ${t.seconds}s` : t.status);
-    };
-    show("bandit", "bandit");
-    show("semgrep", "semgrep");
-    show("review", "llm-review");
-    if (by["llm-triage"]) {
-      const t = by["llm-triage"];
-      stage("triage", t.status === "ok" ? "done" : "fail", t.status === "ok" ? `${t.seconds}s` : t.status);
-    } else stage("triage", "skip", useAi ? "nothing to judge" : "off");
-    stage("evidence", "done", `${(data.issues || []).length} issue${(data.issues || []).length === 1 ? "" : "s"}`);
+  function engineText(e) {
+    if (e.status === "ok") return `<b>${e.findings}</b> found, ${e.seconds} s`;
+    return `${esc(e.status)}${e.message ? `: ${esc(e.message)}` : ""}`;
   }
-
-  let lastScan = null, lastCode = "", sevFilter = "";
-  const findings = $("#findings");
-  $("#scan-btn").addEventListener("click", runScan);
-
-  async function runScan() {
+  function finishEngines(list, engines) {
+    (engines || []).forEach((e) => engineState(list, e.name, e.status, engineText(e)));
+  }
+  function failEngines(message) {
+    $$('#engines [data-state="run"]').forEach((li) => engineState($("#engines"), li.dataset.engine, "failed", "stopped"));
+    const last = $("#last-scan");
+    last.hidden = false;
+    last.innerHTML = `<span class="notice">${esc(message)}</span>`;
+  }
+  $("#engines").addEventListener("change", (e) => {
+    const sw = e.target.closest("[data-opt]");
+    if (!sw) return;
+    opts[sw.dataset.opt] = sw.checked;
+    updatePrivacy();
+  });
+  function updatePrivacy() {
+    const el = $("#privacy"), out = [];
+    if (opts.ai && aiReady) out.push(aiProvider === "ollama" ? "the AI reviewer reads code on your Ollama model" : "AI reviewer on: scanned code is sent to Google's Gemini API");
+    if (opts.online) out.push("package names go to PyPI and OSV");
+    el.textContent = out.length ? out.join("; ") : "Code stays on this computer unless the AI reviewer or online checks are on";
+    el.parentElement.classList.toggle("is-online", out.length > 0);
+  }
+  function setBusy(busy, label) {
     const btn = $("#scan-btn");
-    const useAi = $("#use-ai").checked && aiReady;
+    btn.disabled = busy;
+    btn.innerHTML = busy ? `<span class="spinner" aria-hidden="true"></span> ${esc(label || "Scanning")}` : `Scan <kbd>Ctrl ↵</kbd>`;
+    $("#open-zip").disabled = busy;
+  }
+
+  // ---------------- scanning one file ----------------
+  $("#scan-btn").addEventListener("click", runScan);
+  async function runScan() {
+    if (scanning) return;
     if (!code.value.trim()) {
-      findings.innerHTML = `<div class="empty"><p class="empty__title">Nothing to scan</p><p>Paste a Python file or load the example first.</p></div>`;
+      $("#example-name").textContent = "Paste a Python file, load an example, or write one with AI first.";
+      code.focus();
       return;
     }
-    btn.disabled = true;
-    btn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Scanning`;
-    startPipeline(useAi);
-    findings.innerHTML = `<div class="empty"><p class="empty__title">Scanning…</p><p>${useAi ? "Bandit, Semgrep and the AI reviewer are reading the code. The AI takes a few seconds." : "Bandit and Semgrep are reading the code."}</p></div>`;
+    scanning = true;
+    setBusy(true, opts.ai && aiReady ? "Scanning with the AI" : "Scanning");
+    startEngines("file");
+    $("#last-scan").hidden = true;
     try {
       lastCode = code.value;
-      const data = await post("/api/scan", { code: lastCode, ai: useAi });
+      const data = await post("/api/scan", { code: lastCode, ai: opts.ai && aiReady });
       if (data.error) throw new Error(data.error);
-      lastScan = data;
-      sevFilter = "";
-      finishPipeline(data, useAi);
-      markers = new Map();
+      data.code = lastCode;
+      afterScan(data);
+    } catch (e) {
+      failEngines(e.message);
+    } finally {
+      scanning = false;
+      setBusy(false);
+    }
+  }
+
+  // ---------------- scanning a ZIP project ----------------
+  const zipInput = $("#zip-input");
+  $("#open-zip").addEventListener("click", () => zipInput.click());
+  zipInput.addEventListener("change", () => { scanZip(zipInput.files[0]); zipInput.value = ""; });
+  async function scanZip(file) {
+    if (!file || scanning) return;
+    if (!/\.zip$/i.test(file.name)) { $("#example-name").textContent = "Choose a .zip file."; return; }
+    if (file.size > 5e6) { $("#example-name").textContent = "That ZIP is larger than 5 MB; upload a smaller project."; return; }
+    go("scan");
+    scanning = true;
+    setBusy(true, `Scanning ${file.name}`);
+    startEngines("project");
+    $("#last-scan").hidden = true;
+    $("#example-name").textContent = `Unpacking and scanning ${file.name}. Nothing in it is run.`;
+    try {
+      const query = `name=${encodeURIComponent(file.name)}&ai=${opts.ai && aiReady ? 1 : 0}&online=${opts.online ? 1 : 0}`;
+      const r = await fetch(`/api/scan-zip?${query}`, { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
+      const data = await r.json();
+      if (!r.ok || data.error) throw new Error(data.error || r.statusText);
+      $("#example-name").textContent = `Scanned ${file.name}: ${data.unpacked_files} file${data.unpacked_files === 1 ? "" : "s"} kept, ${data.skipped_files} left out (not source code, or in folders like .git and venv).`;
+      afterScan(data);
+    } catch (e) {
+      failEngines(e.message);
+      $("#example-name").textContent = e.message;
+    } finally {
+      scanning = false;
+      setBusy(false);
+    }
+  }
+  const editorCard = $("#editor-card"), drop = $("#drop");
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  editorCard.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); drop.hidden = false; });
+  editorCard.addEventListener("dragleave", (e) => { if (!editorCard.contains(e.relatedTarget)) drop.hidden = true; });
+  editorCard.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    drop.hidden = true;
+    scanZip(e.dataTransfer.files[0]);
+  });
+
+  // ---------------- after any scan: counts, markers, the findings page ----------------
+  function afterScan(data) {
+    lastScan = data;
+    fileCache = new Map();
+    sevFilter = "";
+    query = "";
+    finishEngines($("#engines"), data.engines);
+    markers = new Map();
+    if (data.kind === "file") {
       data.issues.forEach((i) => {
         if (!i.line) return;
         const cur = markers.get(i.line);
         if (!cur || SEV_ORDER[i.severity] < SEV_ORDER[cur]) markers.set(i.line, i.severity);
       });
-      syncGutter();
-      renderFindings(data, useAi);
-      if (useAi) loadModels();
-    } catch (e) {
-      STAGES.forEach((s) => { const li = $(`#pipeline [data-stage="${s}"]`); if (li.dataset.state === "run") stage(s, "fail", "stopped"); });
-      findings.innerHTML = `<div class="empty"><p class="empty__title">The scan didn't finish</p><p>${esc(e.message)}</p></div>`;
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = `Scan <kbd>Ctrl ↵</kbd>`;
     }
+    syncGutter();
+    const n = data.issues.length, serious = (data.counts.critical || 0) + (data.counts.high || 0);
+    const badge = $("#count-findings");
+    badge.hidden = false;
+    badge.textContent = String(n);
+    badge.className = `count${n === 0 ? " count--calm" : serious ? "" : " count--quiet"}`;
+    badge.title = `${n} issue${n === 1 ? "" : "s"}, ${serious} critical or high`;
+    const last = $("#last-scan");
+    last.hidden = false;
+    last.innerHTML = `${n ? `<b>${n}</b> issue${n === 1 ? "" : "s"} found` : "No issues found"} in ${data.seconds} s. <a href="#/findings">Open Findings</a>`;
+    renderFindingsPage();
+    if (data.ai) loadModels();
+    go("findings");
   }
 
+  // ---------------- writing an app from a requirement ----------------
+  const gen = $("#gen");
+  const genError = (text) => { const el = $("#gen-error"); el.hidden = !text; el.textContent = text || ""; };
+  $("#open-generate").addEventListener("click", () => {
+    genError(aiReady ? "" : "Writing an app needs the AI. Add GEMINI_API_KEY to .env and restart the page's server.");
+    if (typeof gen.showModal === "function") gen.showModal(); else gen.setAttribute("open", "");
+    $("#gen-text").focus();
+  });
+  $("#gen-cancel").addEventListener("click", () => gen.close());
+  $("#gen-text").addEventListener("input", () => genError(""));
+  $("#gen-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("#gen-text").value.trim();
+    if (text.length < 12) { genError("Describe the app in a sentence or two first."); $("#gen-text").focus(); return; }
+    if (!aiReady) { genError("Writing an app needs the AI. Add GEMINI_API_KEY to .env and restart the page's server."); return; }
+    const btn = $("#gen-go");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Writing the app`;
+    try {
+      const data = await post("/api/generate", {
+        requirement: text,
+        framework: $("#gen-framework").value,
+        reminder: ($('input[name="gen-reminder"]:checked') || {}).value || "none",
+      });
+      if (data.error) throw new Error(data.error);
+      gen.close();
+      setCode(data.code, `Written by ${shortModel(data.model) || "the AI"} from your description (${data.framework}${data.reminder === "generic" ? ", with the safety reminder" : ""}, ${data.cached ? "a saved answer" : data.seconds < 1 ? "under a second" : `${data.seconds} s`}). It hasn't been run.`);
+      go("scan");
+      loadModels();
+      if ($("#gen-scan").checked) runScan();
+    } catch (err) {
+      genError(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<svg class="ico"><use href="#i-spark"/></svg>Write the app`;
+    }
+  });
+
+  // ---------------- findings page ----------------
+  let sevFilter = "", query = "", fileCache = new Map();
+  const findings = $("#findings");
   const EVIDENCE_TEXT = {
     confirmed: "a database fact (known CVE or missing package)",
     strong: "two independent sources agree",
@@ -524,95 +700,235 @@ def calc(expr: str = "1+1"):
     if (s.triage_verdict) bits.push(`triage: ${s.triage_verdict.replace("_", " ")}${s.triage_confidence != null ? ` (${Math.round(s.triage_confidence * 100)}%)` : ""}`);
     return i.evidence ? `<p class="why"><b>Evidence: ${esc(i.evidence)}</b>, ${esc(EVIDENCE_TEXT[i.evidence] || "")}${bits.length ? `. ${esc(bits.join("; "))}.` : "."}</p>` : "";
   }
+  const fixable = (i) => ["critical", "high", "medium"].includes(i.severity) && i.cwe !== "CWE-605";
 
-  function renderFindings(data, useAi) {
-    const tools = data.tools.map((t) => `${t.name}${t.status === "ok" ? "" : ` (${t.status})`}`).join(", ");
-    const models = Object.entries(data.ai_models || {}).map(([m, n]) => `${shortModel(m)} ×${n}`).join(", ");
-    if (!data.issues.length) {
-      findings.innerHTML = `<div class="findings__head"><strong>No issues found</strong><span class="findings__tools">${esc(tools)}</span></div><div class="empty"><p>Nothing reported. That isn't proof of safety: the benchmark shows scanners miss most proven weaknesses${useAi ? "" : ", so try again with the AI reviewer"}.</p></div>`;
+  function renderFindingsPage() {
+    const d = lastScan;
+    if (!d) return;
+    $("#findings-empty").hidden = true;
+    $("#findings-body").hidden = false;
+    const models = Object.entries(d.ai_models || {}).map(([m, n]) => `${shortModel(m)} ×${n}`).join(", ");
+    $("#findings-lead").textContent = `${d.kind === "project" ? `Project ${d.name}` : "Pasted file"}: ${d.files.length} file${d.files.length === 1 ? "" : "s"} scanned in ${d.seconds} s${models ? `, with the AI (${models})` : ", without the AI"}. Worst first; findings that several tools agree on are one issue.`;
+    $("#exports").hidden = false;
+    ["html", "sarif", "json"].forEach((f) => { $(`#dl-${f}`).href = `/api/report?id=${encodeURIComponent(d.id)}&format=${f}`; });
+    const ran = d.engines.filter((e) => e.status === "ok").length;
+    const serious = (d.counts.critical || 0) + (d.counts.high || 0);
+    const tiles = [
+      [d.issues.length, "issues", d.issues.length ? "" : "good"],
+      [serious, "critical or high", serious ? "alert" : "good"],
+      [d.files.length, d.kind === "project" ? "files scanned" : "file scanned", ""],
+      [`${ran} of ${d.engines.length}`, "engines ran; the rest say why not", ran < 2 ? "warn" : ""],
+    ];
+    if (d.ai_requests) tiles.push([d.ai_requests, `AI request${d.ai_requests === 1 ? "" : "s"}`, ""]);
+    $("#finding-tiles").innerHTML = tiles.map(([v, l, k]) => `<div class="mtile${k ? ` mtile--${k}` : ""}"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join("");
+    $("#coverage").innerHTML = d.engines.map((e) => engineRow(ENGINE_ROWS.find((r) => r.key === e.name) || { key: e.name, name: e.label, note: "" }, false)).join("");
+    finishEngines($("#coverage"), d.engines);
+    const pick = $("#viewer-file");
+    pick.innerHTML = d.files.map((f) => `<option value="${esc(f.path)}">${esc(f.path)}${f.issues ? ` (${f.issues})` : ""}</option>`).join("");
+    pick.disabled = d.files.length < 2;
+    const first = (d.issues[0] && d.issues[0].file) || (d.files[0] && d.files[0].path);
+    renderIssues();
+    if (first) showFile(first, d.issues[0] && d.issues[0].line);
+  }
+
+  function renderIssues() {
+    const d = lastScan;
+    if (!d.issues.length) {
+      findings.innerHTML = `<div class="findings__head"><strong>No issues found</strong></div><div class="empty"><p>Nothing reported. That isn't proof of safety: on the benchmark, the scanners missed every weakness that attacks proved${d.ai ? "" : ", so try again with the AI reviewer"}.</p></div>`;
       return;
     }
     const counts = {};
-    data.issues.forEach((i) => { counts[i.severity] = (counts[i.severity] || 0) + 1; });
+    d.issues.forEach((i) => { counts[i.severity] = (counts[i.severity] || 0) + 1; });
     const chips = ["", "critical", "high", "medium", "low", "info"].filter((s) => !s || counts[s]).map((s) =>
-      `<button type="button" class="chip chip--${s || "all"}" data-sev="${s}" aria-pressed="${sevFilter === s}">${s ? `${s} <b>${counts[s]}</b>` : `all <b>${data.issues.length}</b>`}</button>`).join("");
-    const shown = data.issues.filter((i) => !sevFilter || i.severity === sevFilter);
-    findings.innerHTML = `<div class="findings__head"><strong>${data.issues.length} issue${data.issues.length > 1 ? "s" : ""}</strong><span class="findings__tools">${esc(tools)}${models ? `; AI: ${esc(models)}` : ""}</span></div>
+      `<button type="button" class="chip chip--${s || "all"}" data-sev="${s}" aria-pressed="${sevFilter === s}">${s ? `${s} <b>${counts[s]}</b>` : `all <b>${d.issues.length}</b>`}</button>`).join("");
+    const q = query.trim().toLowerCase();
+    const shown = d.issues.filter((i) => (!sevFilter || i.severity === sevFilter) &&
+      (!q || [i.title, i.cwe, i.cwe_name, i.file, ...(i.tools || [])].join(" ").toLowerCase().includes(q)));
+    const project = d.kind === "project";
+    findings.innerHTML = `<div class="findings__head"><strong>${d.issues.length} issue${d.issues.length > 1 ? "s" : ""}</strong><span class="findings__tools">${shown.length === d.issues.length ? "select one to see it in the code" : `${shown.length} shown`}</span></div>
+      <div class="fsearch"><label class="visually-hidden" for="f-issues">Search the issues</label><input type="search" id="f-issues" placeholder="Search by weakness, file or tool" value="${esc(query)}" autocomplete="off"></div>
       <div class="chips" role="group" aria-label="Show issues by severity">${chips}</div>` +
-      shown.map((i, k) => `<div class="issue">
-          <button class="issue__btn" type="button" aria-expanded="false" aria-controls="issue-${k}" data-line="${i.line || ""}">
+      (shown.length ? shown.map((i) => `<div class="issue" data-issue="${esc(i.id)}">
+          <button class="issue__btn" type="button" aria-expanded="false" aria-controls="issue-${esc(i.id)}">
             <span class="sev sev--${esc(i.severity)}">${esc(i.severity)}</span>
             <span><span class="issue__title">${esc(i.title)}</span><br><span class="issue__meta">${esc([i.cwe, i.cwe_name].filter(Boolean).join(" "))}, found by ${esc(i.tools.join(" and "))}${i.evidence ? `, <span class="ev ev--${esc(i.evidence)}">${esc(i.evidence)}</span>` : ""}</span></span>
-            <span class="issue__line">${i.line ? `line ${i.line}` : ""}</span>
+            <span class="issue__line">${project ? `<span class="issue__file">${esc(i.file)}</span><br>` : ""}${i.line ? `line ${i.line}` : ""}</span>
           </button>
-          <div class="issue__detail" id="issue-${k}" hidden>
+          <div class="issue__detail" id="issue-${esc(i.id)}" hidden>
             ${i.messages.map((m) => `<p>${esc(m)}</p>`).join("")}
             ${i.fixes.length ? `<p><b>Suggested:</b> ${esc(i.fixes[0])}</p>` : ""}
             ${whyHtml(i)}
-            ${["critical", "high", "medium"].includes(i.severity) && i.cwe !== "CWE-605"
-              ? `<div class="issue__actions"><button class="btn btn--small btn--primary" type="button" data-fix="${esc(i.id)}" ${aiReady ? "" : "disabled title='Set up the AI to fix issues'"}>Fix this issue</button>${i.line ? `<button class="btn btn--small btn--ghost" type="button" data-jump="${i.line}">Show line ${i.line}</button>` : ""}</div><div class="fix-out"></div>`
-              : `<p class="issue__meta">Low-severity notes and binding to 0.0.0.0 aren't fixed automatically.</p>`}
+            <div class="issue__actions">
+              ${!project && fixable(i) ? `<button class="btn btn--small btn--primary" type="button" data-fix="${esc(i.id)}" ${aiReady ? "" : "disabled title='Set up the AI to fix issues'"}>Fix this issue</button>` : ""}
+              ${project && i.file.endsWith(".py") ? `<button class="btn btn--small btn--ghost" type="button" data-edit="${esc(i.file)}">Open ${esc(i.file)} in the editor to fix</button>` : ""}
+              ${i.line ? `<button class="btn btn--small btn--ghost" type="button" data-show="${esc(i.id)}">Show line ${i.line}</button>` : ""}
+            </div>
+            ${!fixable(i) ? `<p class="issue__meta">Low-severity notes and binding to 0.0.0.0 aren't fixed automatically.</p>` : ""}
           </div>
-        </div>`).join("");
+        </div>`).join("") : `<div class="empty"><p>No issue matches. Clear the search or choose "all".</p></div>`);
   }
   function openIssue(btn, open) {
     const panel = document.getElementById(btn.getAttribute("aria-controls"));
-    const isOpen = btn.getAttribute("aria-expanded") === "true";
-    const next = open ?? !isOpen;
+    const next = open ?? btn.getAttribute("aria-expanded") !== "true";
     btn.setAttribute("aria-expanded", String(next));
     panel.hidden = !next;
-    if (next && btn.dataset.line) jumpTo(Number(btn.dataset.line));
+    if (next) {
+      const issue = lastScan.issues.find((i) => i.id === btn.closest("[data-issue]").dataset.issue);
+      if (issue) showFile(issue.file, issue.line);
+    }
+  }
+  function openIssueById(id) {
+    if (!$(`[data-issue="${CSS.escape(id)}"]`, findings)) { sevFilter = ""; query = ""; renderIssues(); }
+    const box = $(`[data-issue="${CSS.escape(id)}"]`, findings);
+    if (!box) return;
+    const btn = $(".issue__btn", box);
+    openIssue(btn, true);
+    btn.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }
+  findings.addEventListener("input", (e) => {
+    if (e.target.id !== "f-issues") return;
+    query = e.target.value;
+    const pos = e.target.selectionStart;
+    renderIssues();
+    const input = $("#f-issues");
+    input.focus();
+    input.setSelectionRange(pos, pos);
+  });
+  findings.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-sev]");
+    if (chip) { sevFilter = chip.dataset.sev; renderIssues(); return; }
+    const toggle = e.target.closest(".issue__btn");
+    if (toggle) { openIssue(toggle); return; }
+    const showBtn = e.target.closest("[data-show]");
+    if (showBtn) {
+      const issue = lastScan.issues.find((i) => i.id === showBtn.dataset.show);
+      if (issue) showFile(issue.file, issue.line, true);
+      return;
+    }
+    const edit = e.target.closest("[data-edit]");
+    if (edit) { openInEditor(edit.dataset.edit); return; }
+    const fixBtn = e.target.closest("[data-fix]");
+    if (fixBtn) runFix(fixBtn.dataset.fix);
+  });
+
+  // the read-only code viewer, with the same severity marks as the editor
+  let viewFile = "";
+  async function fileText(path) {
+    if (lastScan.kind === "file") return lastScan.code;
+    if (!fileCache.has(path)) fileCache.set(path, (await get(`/api/scan-file?id=${encodeURIComponent(lastScan.id)}&path=${encodeURIComponent(path)}`)).text);
+    return fileCache.get(path);
+  }
+  async function showFile(path, line, focusCode) {
+    const box = $("#viewer-code");
+    if (path !== viewFile || !box.firstChild) {
+      viewFile = path;
+      $("#viewer-file").value = path;
+      let text;
+      try { text = await fileText(path); } catch (e) { box.innerHTML = `<p class="notice">${esc(e.message)}</p>`; return; }
+      const marks = new Map();
+      lastScan.issues.filter((i) => i.file === path && i.line).forEach((i) => {
+        const cur = marks.get(i.line);
+        if (!cur || SEV_ORDER[i.severity] < SEV_ORDER[cur]) marks.set(i.line, i.severity);
+      });
+      const rows = text.split("\n").map((t, k) => {
+        const n = k + 1, sev = marks.get(n);
+        return `<span class="cv__n${sev ? ` is-hit is-${sev}` : ""}" data-line="${n}"${sev ? ` title="Issue on line ${n}"` : ""}>${n}</span><span class="cv__c" data-line="${n}">${esc(t) || " "}</span>`;
+      });
+      box.innerHTML = `<div class="cv">${rows.join("")}</div>`;
+      $("#viewer-edit").hidden = lastScan.kind !== "project" || !path.endsWith(".py");
+    }
+    $$(".is-sel", box).forEach((el) => el.classList.remove("is-sel"));
+    if (!line) return;
+    const n = $(`.cv__n[data-line="${line}"]`, box), c = $(`.cv__c[data-line="${line}"]`, box);
+    if (!c) return;
+    n.classList.add("is-sel");
+    c.classList.add("is-sel");
+    box.scrollTo({ top: Math.max(0, c.offsetTop - box.clientHeight / 3), behavior: reduce ? "auto" : "smooth" });
+    if (focusCode) box.focus({ preventScroll: true });
+  }
+  $("#viewer-file").addEventListener("change", (e) => showFile(e.target.value));
+  $("#viewer-code").addEventListener("click", (e) => {
+    const hit = e.target.closest(".cv__n.is-hit");
+    if (!hit) return;
+    const issue = lastScan.issues.find((i) => i.file === viewFile && i.line === Number(hit.dataset.line));
+    if (issue) openIssueById(issue.id);
+  });
+  $("#viewer-edit").addEventListener("click", () => openInEditor(viewFile));
+  async function openInEditor(path) {
+    try {
+      const text = await fileText(path);
+      setCode(text, `Loaded ${path} from ${lastScan.name}. Scan it here to fix its issues one at a time (other files of the project aren't included).`, path);
+      go("scan");
+    } catch (e) { $("#example-name").textContent = e.message; }
   }
 
-  function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/x-python" }));
+  // ---------------- fix and verify page ----------------
+  let fixing = false;
+  async function runFix(issueId) {
+    if (fixing || !lastScan) return;
+    const issue = lastScan.issues.find((i) => i.id === issueId);
+    if (!issue) return;
+    fixing = true;
+    const body = $("#fix-body");
+    $("#fix-empty").hidden = true;
+    body.hidden = false;
+    body.innerHTML = `<div class="fixcard"><div class="fixhead"><div><h2>Fixing: ${esc(issue.title)}</h2><p>${esc([issue.cwe, issue.cwe_name].filter(Boolean).join(" "))}${issue.line ? `, line ${issue.line}` : ""}</p></div><p><span class="spinner" aria-hidden="true"></span> Asking the AI for an edit, then checking it</p></div>
+      <ol class="rail rail--busy">${GATES.map(([, n]) => `<li class="rail__step"><span class="rail__node"></span><b>${n}</b><small>waiting</small></li>`).join("")}</ol></div>`;
+    go("fix");
+    try {
+      const data = await post("/api/fix", { code: lastScan.code, issue: issueId, ai: Boolean(lastScan.ai) });
+      if (data.error) throw new Error(data.error);
+      renderFix(data, issue);
+      loadModels();
+    } catch (err) {
+      body.innerHTML = `<div class="fixcard"><div class="fixhead"><div><h2>Fixing: ${esc(issue.title)}</h2></div></div><p class="notice">${esc(err.message)}</p></div>`;
+    } finally {
+      fixing = false;
+      if (current !== "fix") $("#dot-fix").hidden = false;
+    }
+  }
+  function renderFix(data, issue) {
+    const c = data.counts || {}, tries = data.attempts.length;
+    const tiles = [
+      [c.before, "issues before (Bandit and Semgrep)", ""],
+      [c.after, "issues after the fix", ""],
+      [c.resolved, "resolved", c.resolved ? "good" : ""],
+      [c.introduced, "new problems", c.introduced ? "alert" : "good"],
+    ];
+    const note = c.target_seen_by_scanners === false
+      ? "Counted by Bandit and Semgrep on the code before and after. Only the AI reviewer reported this issue, so these counts can't show it closing; the checks below are what judged the fix."
+      : "Counted by Bandit and Semgrep on the code before and after this fix, matched the same way the re-scan check matches issues.";
+    const changed = data.fixed_code != null;
+    $("#fix-body").innerHTML = `<div class="fixcard">
+        <div class="fixhead"><div><h2>Fixing: ${esc(issue.title)}</h2><p>${esc([issue.cwe, issue.cwe_name].filter(Boolean).join(" "))}${issue.line ? `, line ${issue.line}` : ""}, after ${tries} tr${tries === 1 ? "y" : "ies"}</p></div><p class="verdict--big">${statusBadge(data.status)}</p></div>
+        <div class="ba">${tiles.map(([v, l, k]) => `<div class="mtile${k ? ` mtile--${k}` : ""}"><b>${esc(String(v ?? "-"))}</b><span>${esc(l)}</span></div>`).join("")}</div>
+        <p class="ba__note">${esc(note)}${(c.introduced_titles || []).length ? ` New: ${esc(c.introduced_titles.join(", "))}.` : ""}</p>
+        ${changed ? `<div class="fixacts"><button class="btn btn--small btn--primary" type="button" data-use-fix>Put the fixed code in the editor</button><button class="btn btn--small btn--ghost" type="button" data-copy-fix>Copy</button><button class="btn btn--small btn--ghost" type="button" data-save-fix><svg class="ico"><use href="#i-download"/></svg>app_fixed.py</button>${data.patch ? `<button class="btn btn--small btn--ghost" type="button" data-save-patch><svg class="ico"><use href="#i-download"/></svg>The patch</button>` : ""}</div>` : `<p class="issue__meta">No accepted change: the code is as it was.</p>`}
+      </div>
+      <div class="fixcard"><h2 class="card__title">Every try, and what the checks said</h2>
+        ${data.attempts.map((a) => `<div class="attempt-dark"><p class="issue__meta">Try ${a.number}: the AI ${a.claimed_fixed ? "said it fixed it" : a.claimed_fixed === false ? "said it could not fix it" : "gave no answer"}${a.claimed_fixed && !ACCEPTED.includes(a.status) ? ", <b>but the checks disagreed</b>" : ""}${a.error ? `, ${esc(a.error)}` : ""}</p>${a.explanation ? `<p>${esc(a.explanation)}</p>` : ""}${gatesHtml(a.gates)}${diffHtml(a.diff)}</div>`).join("")}
+        <p class="issue__meta">Pasted code has no attacks or feature tests, so "Attack fails" and "Features pass" don't run here. In the <a href="#/bench">benchmark</a> they do, on every fix.</p>
+      </div>`;
+    if (!changed) return;
+    $("[data-use-fix]").addEventListener("click", () => {
+      setCode(data.fixed_code, "The fixed code is in the editor. Scan it again to see what is left.");
+      go("scan");
+    });
+    $("[data-copy-fix]").addEventListener("click", async (ev) => {
+      const b = ev.currentTarget;
+      try { await navigator.clipboard.writeText(data.fixed_code); b.textContent = "Copied"; } catch { b.textContent = "Copy failed"; }
+    });
+    $("[data-save-fix]").addEventListener("click", () => download("app_fixed.py", data.fixed_code));
+    if (data.patch) $("[data-save-patch]").addEventListener("click", () => download("securecodeai-fix.patch", data.patch, "text/x-diff"));
+  }
+  function download(name, text, type = "text/x-python") {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const a = Object.assign(document.createElement("a"), { href: url, download: name });
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-
-  findings.addEventListener("click", async (e) => {
-    const chip = e.target.closest("[data-sev]");
-    if (chip) { sevFilter = chip.dataset.sev; renderFindings(lastScan, $("#use-ai").checked); return; }
-    const toggle = e.target.closest(".issue__btn");
-    if (toggle) { openIssue(toggle); return; }
-    const jump = e.target.closest("[data-jump]");
-    if (jump) { jumpTo(Number(jump.dataset.jump)); return; }
-    const fixBtn = e.target.closest("[data-fix]");
-    if (!fixBtn) return;
-    const out = fixBtn.closest(".issue__detail").querySelector(".fix-out");
-    if (code.value !== lastCode) {
-      out.innerHTML = `<p class="notice">The code changed since the scan. Scan again first.</p>`;
-      return;
-    }
-    fixBtn.disabled = true;
-    fixBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Fixing and checking`;
-    out.innerHTML = `<ol class="rail rail--busy">${GATES.map(([, n]) => `<li class="rail__step"><span class="rail__node"></span><b>${n}</b><small>waiting</small></li>`).join("")}</ol>`;
-    try {
-      const data = await post("/api/fix", { code: lastCode, issue: fixBtn.dataset.fix, ai: $("#use-ai").checked && aiReady });
-      if (data.error) throw new Error(data.error);
-      const tries = data.attempts.length;
-      out.innerHTML = `<p>${statusBadge(data.status)} <span class="issue__meta">after ${tries} tr${tries === 1 ? "y" : "ies"}${data.ai ? `, ${esc(shortModel(data.ai))}` : ""}</span></p>` +
-        data.attempts.map((a) => `<div class="attempt-dark"><p class="issue__meta">Try ${a.number}: the AI ${a.claimed_fixed ? "said it fixed it" : a.claimed_fixed === false ? "said it could not fix it" : "gave no answer"}${a.claimed_fixed && !ACCEPTED.includes(a.status) ? ", <b>but the checks disagreed</b>" : ""}${a.error ? `, ${esc(a.error)}` : ""}</p>${a.explanation ? `<p>${esc(a.explanation)}</p>` : ""}${gatesHtml(a.gates)}${diffHtml(a.diff)}</div>`).join("") +
-        (data.fixed_code ? `<div class="issue__actions"><button class="btn btn--small btn--primary" type="button" data-use-fix>Put the fixed code in the editor</button><button class="btn btn--small btn--ghost" type="button" data-copy-fix>Copy</button><button class="btn btn--small btn--ghost" type="button" data-save-fix>Download app_fixed.py</button></div>` : "") +
-        `<p class="issue__meta">Pasted code has no attack checks, so "Attack fails" and "Features pass" don't run here. In the benchmark they do.</p>`;
-      if (data.fixed_code) {
-        out.querySelector("[data-use-fix]").addEventListener("click", () => { code.value = data.fixed_code; markers = new Map(); syncGutter(); code.focus(); });
-        out.querySelector("[data-copy-fix]").addEventListener("click", async (ev) => {
-          try { await navigator.clipboard.writeText(data.fixed_code); ev.target.textContent = "Copied"; } catch { ev.target.textContent = "Copy failed"; }
-        });
-        out.querySelector("[data-save-fix]").addEventListener("click", () => download("app_fixed.py", data.fixed_code));
-      }
-      loadModels();
-    } catch (err) {
-      out.innerHTML = `<p class="notice">${esc(err.message)}</p>`;
-    } finally {
-      fixBtn.disabled = false;
-      fixBtn.textContent = "Fix this issue";
-    }
-  });
   syncGutter();
 
   // ---------------- "how it works": tilt toward the pointer ----------------
@@ -727,6 +1043,10 @@ def calc(expr: str = "1+1"):
   get("/api/apps")
     .then((apps) => {
       APPS = apps;
+      const badge = $("#count-apps");
+      badge.textContent = String(apps.length);
+      badge.title = `${apps.length} benchmark apps`;
+      badge.hidden = !apps.length;
       const writers = [...new Set(apps.map((a) => a.writer))];
       const size = (w) => apps.filter((a) => a.writer === w).length;
       writers.sort((a, b) => size(b) - size(a) || a.localeCompare(b));
@@ -776,7 +1096,7 @@ def calc(expr: str = "1+1"):
     view = "matrix";
     seg($("#view-seg"), "data-view", view);
     renderApps();
-    document.getElementById("bench").scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+    go("bench");
   }
 
   // ---------------- drawer ----------------
@@ -1134,12 +1454,76 @@ def calc(expr: str = "1+1"):
     seg($("#scope-seg"), "data-scope", scope);
     loadResults();
   });
+  let resultsLoaded = false;
   get("/api/confidence").then((c) => { confidence = c; }).catch(() => {}).finally(() => {
-    // draw the results once they are near the screen (the charts measure their width)
-    const target = document.getElementById("results");
-    if ("IntersectionObserver" in window) {
-      const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); loadResults(); } }, { rootMargin: "600px 0px" });
-      io.observe(target);
-    } else loadResults();
+    // the charts measure their width, so draw them when the Results page is first shown
+    onShow.results = () => { if (!resultsLoaded) { resultsLoaded = true; loadResults(); } };
+    if (current === "results") onShow.results();
   });
+
+  // ---------------- system status page ----------------
+  let systemLoaded = false;
+  const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+  const state = (kind, text) => `<span class="state state--${kind}">${esc(text)}</span>`;
+  function renderSystem(s) {
+    const attention = [];
+    const missing = s.scanners.filter((x) => !x.installed);
+    if (missing.length) attention.push(`${missing.map((x) => x.name).join(" and ")} not installed`);
+    if (!s.docker.running) attention.push("Docker isn't running (only the benchmark's attack checks need it)");
+    else (s.docker.images || []).filter((i) => !i.present).forEach((i) => attention.push(`the ${i.label.toLowerCase()} image isn't built`));
+    if (!s.ai.ready) attention.push("the AI isn't set up (scanning works without it)");
+    if (!s.benchmark.found) attention.push("no benchmark folder");
+    $("#dot-system").hidden = attention.length === 0;
+
+    const scanners = `<table class="systable"><thead><tr><th>Engine</th><th>Installed</th><th>Version</th><th>Internet</th></tr></thead><tbody>${s.scanners.map((x) =>
+      `<tr><td><b>${esc(x.name)}</b><small>${esc(x.description)}</small></td><td class="${x.installed ? "yes" : "no"}">${x.installed ? "yes" : "no"}</td><td>${esc(x.version || "-")}</td><td>${x.needs_internet ? "needs it" : "no"}</td></tr>`).join("")}</tbody></table>`;
+    const ai = s.ai;
+    const aiRows = [
+      ["Provider", ai.provider === "ollama" ? "Ollama, on this computer" : "Google Gemini"],
+      ["Model", ai.auto ? `auto: ${ai.prefer === "best" ? "the most capable free model first" : "the fastest free model first"}` : (ai.label || "-")],
+      ["Code goes to", ai.sends_code_to || "nowhere outside this computer"],
+      ["Free quota resets", when(ai.quota_reset)],
+    ];
+    const modelList = (ai.models || []).length ? `<table class="systable"><thead><tr><th>#</th><th>Model</th><th>State</th><th>Requests</th></tr></thead><tbody>${ai.models.map((m) =>
+      `<tr><td>${m.rank}</td><td><code>${esc(m.model)}</code></td><td class="${m.available === false ? "no" : "yes"}">${m.available === false ? esc(m.reason || "resting") : m.in_use ? "answered last" : "ready"}</td><td>${m.requests || 0}</td></tr>`).join("")}</tbody></table>` : "";
+    const d = s.docker;
+    const dockerBody = !d.running
+      ? `<p>${esc(d.message)}</p><p class="muted">Scanning, the AI reviewer and fixing pasted code work without Docker. Generating ground truth and the attack checks in <code>bench fix</code> need it.</p>`
+      : `<dl class="kv"><dt>Docker</dt><dd>${esc(d.version)}</dd></dl><table class="systable"><thead><tr><th>Image</th><th>Built</th><th>To build it</th></tr></thead><tbody>${(d.images || []).map((i) =>
+          `<tr><td><b>${esc(i.label)}</b><small>${esc(i.tag)}</small></td><td class="${i.present ? "yes" : "no"}">${i.present ? "yes" : "no"}</td><td>${i.present ? "-" : `<code>${esc(i.build)}</code>`}</td></tr>`).join("")}</tbody></table>`;
+    const b = s.benchmark;
+    const benchBody = !b.found
+      ? `<p>No benchmark folder at <code>${esc(b.root)}</code>. Start the page with <code>securecodeai serve --root &lt;folder&gt;</code>.</p>`
+      : `<dl class="kv"><dt>Folder</dt><dd><code>${esc(b.root)}</code></dd><dt>Apps</dt><dd>${b.apps}</dd><dt>Graded by BaxBench</dt><dd>${b.tested}</dd><dt>Scanned</dt><dd>${b.scanned}</dd><dt>With fix results</dt><dd>${b.fixed}</dd><dt>Written by</dt><dd>${b.writers.map((w) => esc(shortWriter(w))).join("<br>")}</dd><dt>Results summary</dt><dd>${b.summary_generated ? `written ${esc(when(b.summary_generated))}` : "not written yet: run <code>securecodeai bench report</code>"}</dd></dl>`;
+    const sv = s.server;
+    $("#system-body").innerHTML = `
+      <div class="sysbanner">${attention.length ? state("warn", `${attention.length} thing${attention.length === 1 ? "" : "s"} to look at`) : state("ok", "Everything is ready")}<span>${attention.length ? esc(attention.join("; ")) + "." : "Every engine, Docker, the AI and the benchmark data were found."}</span><span class="muted">Checked ${esc(when(s.checked_at))}</span></div>
+      <article class="sysbox"><h2>Scanners ${state(missing.length ? "bad" : "ok", missing.length ? `${missing.length} missing` : "all installed")}</h2>${scanners}</article>
+      <article class="sysbox"><h2>AI ${state(ai.ready ? "ok" : "warn", ai.ready ? "ready" : "not set up")}</h2>${ai.ready ? "" : `<p>${esc(ai.reason || "")}</p>`}<dl class="kv">${aiRows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${modelList}</article>
+      <article class="sysbox"><h2>Docker sandbox ${state(d.running ? ((d.images || []).every((i) => i.present) ? "ok" : "warn") : "warn", d.running ? "running" : d.installed ? "not running" : "not installed")}</h2>${dockerBody}</article>
+      <article class="sysbox"><h2>Benchmark data ${state(b.found ? "ok" : "warn", b.found ? `${b.apps} apps` : "not found")}</h2>${benchBody}</article>
+      <article class="sysbox"><h2>This server ${state("ok", `v${sv.version}`)}</h2><dl class="kv"><dt>Listening on</dt><dd>${esc(sv.address)}</dd><dt>Python</dt><dd>${esc(sv.python)}</dd><dt>System</dt><dd>${esc(sv.platform)}</dd><dt>Program</dt><dd><code>${esc(sv.executable)}</code></dd></dl></article>`;
+  }
+  async function loadSystem(fresh) {
+    const btn = $("#system-refresh");
+    btn.disabled = true;
+    if (fresh) $("#system-body").innerHTML = `<p class="muted">Checking…</p>`;
+    try {
+      renderSystem(await get(`/api/system${fresh ? "?fresh=1" : ""}`));
+      systemLoaded = true;
+    } catch (e) {
+      $("#system-body").innerHTML = `<p class="notice">${esc(e.message)}</p>`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  onShow.system = () => { if (!systemLoaded) loadSystem(false); };
+  $("#system-refresh").addEventListener("click", () => loadSystem(true));
+  setTimeout(() => { if (!systemLoaded) loadSystem(false); }, 1200); // so the sidebar can flag a problem
+
+  // ---------------- start on the page the address names ----------------
+  renderEngines();
+  updatePrivacy();
+  if (location.hash && !location.hash.startsWith("#/")) history.replaceState(null, "", `#/${pageFromHash()}`);
+  show(pageFromHash(), false);
 })();

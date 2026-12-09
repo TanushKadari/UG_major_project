@@ -3,7 +3,8 @@
 Python's own http.server: no extra dependencies (FastAPI's current releases need a newer
 opentelemetry than Semgrep allows, so it would break the scanner). It listens on
 127.0.0.1 only, serves the page, the benchmark's result files (results/ folders only)
-and a small JSON API backed by web/api.py.
+and a small JSON API backed by web/api.py. Uploaded ZIPs arrive as the raw request body
+(up to 5 MB) and are only unpacked and scanned, never run.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from securecodeai.web import api
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 1_000_000
+MAX_UPLOAD = 5_000_000
 
 
 def make_handler(root: Path):
@@ -31,9 +33,11 @@ def make_handler(root: Path):
             return
 
         # --- helpers -------------------------------------------------------------------
-        def _send(self, status: int, body: bytes, content_type: str) -> None:
+        def _send(self, status: int, body: bytes, content_type: str, filename: str | None = None) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -81,6 +85,20 @@ def make_handler(root: Path):
                     self._json({**api.status(), "root": str(root)})
                 elif path == "/api/models":
                     self._json(api.models())
+                elif path == "/api/system":
+                    self._json(api.system(root, fresh=(query.get("fresh") or [""])[0] == "1"))
+                elif path == "/api/report":
+                    made = api.report((query.get("id") or [""])[0], (query.get("format") or ["json"])[0])
+                    if made is None:
+                        self._json({"error": "That scan is no longer here. Scan again."}, HTTPStatus.NOT_FOUND)
+                    else:
+                        self._send(200, made[0], made[1], filename=made[2])
+                elif path == "/api/scan-file":
+                    text = api.scan_file((query.get("id") or [""])[0], (query.get("path") or [""])[0])
+                    if text is None:
+                        self._json({"error": "That file isn't in the scan."}, HTTPStatus.NOT_FOUND)
+                    else:
+                        self._json({"text": text})
                 elif path == "/api/summary":
                     self._json(api.summary(root, self._samples(query)))
                 elif path == "/api/confidence":
@@ -109,6 +127,10 @@ def make_handler(root: Path):
 
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("Content-Length") or 0)
+            url = urlparse(self.path)
+            if url.path == "/api/scan-zip":
+                self._upload(length, parse_qs(url.query))
+                return
             if length > MAX_BODY:
                 self._json({"error": "request too large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
                 return
@@ -125,8 +147,35 @@ def make_handler(root: Path):
                     self._json(
                         api.fix_code(str(body.get("code", "")), str(body.get("issue", "")), bool(body.get("ai")))
                     )
+                elif path == "/api/generate":
+                    self._json(
+                        api.generate_app(
+                            str(body.get("requirement", "")),
+                            str(body.get("framework", "Flask")),
+                            str(body.get("reminder", "none")),
+                        )
+                    )
                 else:
                     self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
+            except Exception as exc:
+                self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+        def _upload(self, length: int, query: dict) -> None:
+            if length <= 0:
+                self._json({"error": "Choose a ZIP file first."}, HTTPStatus.BAD_REQUEST)
+                return
+            if length > MAX_UPLOAD:
+                self.rfile.read(min(length, MAX_UPLOAD + 1))  # drain what we can, then refuse
+                self._json(
+                    {"error": f"That ZIP is larger than {MAX_UPLOAD // 1_000_000} MB."},
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                )
+                return
+            data = self.rfile.read(length)
+            flag = lambda key: (query.get(key) or [""])[0] == "1"  # noqa: E731
+            name = (query.get("name") or ["project.zip"])[0][:120]
+            try:
+                self._json(api.scan_zip(data, name, flag("ai"), flag("online")))
             except Exception as exc:
                 self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
